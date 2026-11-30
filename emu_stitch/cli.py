@@ -166,8 +166,8 @@ def cmd_setup(args):
     # --- Syncthing availability (read-only) ---
     syncthing_available = check_syncthing_installed()
     if not syncthing_available:
-        cprint("\n[yellow]⚠ Syncthing not found in PATH — cross-machine save sync unavailable.[/]")
-        cprint("  Install Syncthing and re-run [cyan]emu-stitch setup[/] to configure sync.")
+        cprint("\n[yellow]⚠ Syncthing not found (neither in PATH nor the SyncThingy Flatpak) — cross-machine save sync unavailable.[/]")
+        cprint("  Install Syncthing or SyncThingy and re-run [cyan]emu-stitch setup[/] to configure sync.")
 
     # --- Determine what's already done so we only prompt for what's needed ---
     autostart_dir = os.path.expanduser("~/.config/autostart")
@@ -175,9 +175,9 @@ def cmd_setup(args):
     autostart_done = os.path.exists(desktop_file)
     watcher_state = watcher_status(emu_dir)
 
-    st_active = False
+    st_active, st_msg = False, ""
     if syncthing_available:
-        st_active, _ = ensure_syncthing_service(enable=False)
+        st_active, st_msg = ensure_syncthing_service(enable=False)
 
     # --- Collect all answers up front, make no changes yet ---
     console.rule("[bold]Confirm changes[/]")
@@ -208,7 +208,7 @@ def cmd_setup(args):
     do_syncthing_register = False
     if syncthing_available:
         if st_active:
-            print_success("Syncthing service: already running")
+            print_success(f"Syncthing service: {st_msg}")
         else:
             do_syncthing_enable = prompt_yes_no(
                 "Enable and start the Syncthing background service?",

@@ -59,7 +59,7 @@ Every profile gets `retroarch/saves` and `retroarch/states` folders when it's sw
 - Steam installed (for user detection; native, `~/.steam`, and Flatpak installs are all detected)
 - Ryujinx and/or Cemu, installed any way you like (native, AppImage, Flatpak or via EmuDeck)
 - EmuDeck is optional
-- [Syncthing](https://syncthing.net/) 1.12 or newer (optional — only needed for cross-machine sync)
+- [Syncthing](https://syncthing.net/) 1.12 or newer (optional — only needed for cross-machine sync). A native install or the [SyncThingy](https://flathub.org/apps/com.github.zocker_160.SyncThingy) Flatpak both work
 
 ---
 
@@ -289,7 +289,7 @@ emu-stitch uses [Syncthing](https://syncthing.net/) to sync saves between machin
 
 **Setup:**
 
-1. Install Syncthing on both machines
+1. Install Syncthing on both machines (natively, or the SyncThingy Flatpak — SyncThingy starts Syncthing itself, so `setup` skips the systemd service step)
 2. Run `emu-stitch setup` on each machine and say yes to syncing the current profile
 3. Find the Device ID on machine B: `emu-stitch audit` (shown in section 5)
 4. On machine A, pair with machine B:
@@ -330,6 +330,7 @@ If you want saves to always be up to date regardless of whether your other devic
 | `EMU_DIR` | `~/Emulation` | Override the Emulation directory path |
 | `EMUDECK_DIR` | — | Alternative env var for the Emulation directory |
 | `SYNCTHING_URL` | Read from Syncthing's `config.xml` (usually `http://127.0.0.1:8384`) | Override the Syncthing REST API base URL. Your Syncthing API key is sent to this URL, so only point it at a Syncthing instance you trust, and use `https://` for anything that isn't on this machine |
+| `SYNCTHING_CONFIG` | Native `~/.local/state/syncthing/config.xml` or `~/.config/syncthing/config.xml`, then the SyncThingy Flatpak's copies under `~/.var/app/com.github.zocker_160.SyncThingy/` | Path to Syncthing's `config.xml`, where emu-stitch reads the API key and GUI address. Set it if Syncthing keeps its config somewhere else |
 
 ---
 

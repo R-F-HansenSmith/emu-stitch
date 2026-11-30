@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional, Tuple
 
 from .config import get_synced_profiles
+from .emulators import is_flatpak_installed
 
 Result = Tuple[bool, str]
 
@@ -27,15 +28,22 @@ TIMEOUT_SECONDS = 5
 DEFAULT_BASE_URL = "http://127.0.0.1:8384"
 FOLDER_ID_PREFIX = "emustitch-"
 
+# SyncThingy (Flathub) runs Syncthing inside its sandbox, where Flatpak maps
+# XDG_STATE_HOME / XDG_CONFIG_HOME into ~/.var/app/<app-id>/. Its README
+# lists both locations: https://github.com/zocker-160/SyncThingy#note
+SYNCTHINGY_FLATPAK = "com.github.zocker_160.SyncThingy"
+
 CONFIG_XML_CANDIDATES = [
     "~/.local/state/syncthing/config.xml",
     "~/.config/syncthing/config.xml",
+    f"~/.var/app/{SYNCTHINGY_FLATPAK}/.local/state/syncthing/config.xml",
+    f"~/.var/app/{SYNCTHINGY_FLATPAK}/config/syncthing/config.xml",
 ]
 
 
 def check_syncthing_installed() -> bool:
-    """Check if syncthing is installed in PATH."""
-    return shutil.which("syncthing") is not None
+    """Check if syncthing is in PATH or the SyncThingy Flatpak is installed."""
+    return shutil.which("syncthing") is not None or is_flatpak_installed(SYNCTHINGY_FLATPAK)
 
 
 def ensure_syncthing_service(enable: bool = False) -> Result:
@@ -44,7 +52,10 @@ def ensure_syncthing_service(enable: bool = False) -> Result:
     If enable=True, explicitly enables and starts the service.
     """
     if not check_syncthing_installed():
-        return False, "Syncthing executable not found in PATH."
+        return False, "Syncthing not found (neither in PATH nor the SyncThingy Flatpak)."
+    if shutil.which("syncthing") is None:
+        return True, ("managed by SyncThingy (Flatpak), not a systemd service; skipping the "
+                      "service step. Keep SyncThingy running (it can start itself on login).")
 
     if enable:
         try:
@@ -67,14 +78,16 @@ def ensure_syncthing_service(enable: bool = False) -> Result:
     except Exception as e:
         return False, f"Error checking syncthing service status: {e}"
     if res.returncode == 0 and "active" in res.stdout:
-        return True, "Syncthing service is running."
+        return True, "already running"
     return False, "Syncthing service is currently inactive."
 
 
 def _read_gui_config() -> Tuple[Optional[str], Optional[str], bool]:
     """Read (api_key, gui_address, tls) from the <gui> element of
-    Syncthing's config.xml, checking both the XDG State and Config dirs."""
-    for candidate in CONFIG_XML_CANDIDATES:
+    Syncthing's config.xml: SYNCTHING_CONFIG if set, otherwise the XDG State
+    and Config dirs (native, then SyncThingy's Flatpak sandbox)."""
+    override = os.environ.get("SYNCTHING_CONFIG")
+    for candidate in [override] if override else CONFIG_XML_CANDIDATES:
         config_xml = os.path.expanduser(candidate)
         if not os.path.exists(config_xml):
             continue

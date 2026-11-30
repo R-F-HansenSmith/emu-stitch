@@ -239,6 +239,10 @@ class TestGenerateStignore:
 # ---------------------------------------------------------------------------
 
 class TestEnsureSyncthing:
+    @pytest.fixture(autouse=True)
+    def native_syncthing(self, monkeypatch):
+        monkeypatch.setattr(st_mod.shutil, "which", lambda name: "/usr/bin/syncthing")
+
     def test_returns_false_when_syncthing_not_installed(self, monkeypatch):
         monkeypatch.setattr(st_mod, "check_syncthing_installed", lambda: False)
 
@@ -310,7 +314,51 @@ class TestEnsureSyncthing:
         assert captured["timeout"] is not None
 
 
+class TestSyncThingy:
+    @pytest.mark.parametrize("installed,native,expected", [
+        (True, None, True),
+        (False, None, False),
+        (False, "/usr/bin/syncthing", True),
+    ])
+    def test_installed_check(self, monkeypatch, installed, native, expected):
+        monkeypatch.setattr(st_mod.shutil, "which", lambda name: native)
+        monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: installed and app_id == st_mod.SYNCTHINGY_FLATPAK)
+        assert st_mod.check_syncthing_installed() is expected
+
+    @pytest.mark.parametrize("enable", [True, False])
+    def test_syncthingy_only_skips_systemd(self, monkeypatch, enable):
+        monkeypatch.setattr(st_mod.shutil, "which", lambda name: None)
+        monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: True)
+        run = MagicMock()
+        monkeypatch.setattr(subprocess, "run", run)
+
+        ok, msg = ensure_syncthing_service(enable=enable)
+
+        assert ok is True
+        assert "SyncThingy" in msg
+        run.assert_not_called()
+
+
 class TestGuiConfig:
+    @pytest.mark.parametrize("subdir", [".local/state/syncthing", "config/syncthing"])
+    def test_reads_config_from_syncthingy_flatpak(self, tmp_path, monkeypatch, subdir):
+        config_dir = tmp_path / ".var" / "app" / st_mod.SYNCTHINGY_FLATPAK / subdir
+        config_dir.mkdir(parents=True)
+        (config_dir / "config.xml").write_text(CONFIG_XML_TEMPLATE)
+        monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
+        monkeypatch.delenv("SYNCTHING_CONFIG", raising=False)
+
+        assert st_mod._read_gui_config() == ("test-api-key-123", None, False)
+
+    def test_syncthing_config_env_overrides_candidates(self, tmp_path, monkeypatch):
+        _write_config_xml(tmp_path)
+        custom = tmp_path / "custom.xml"
+        custom.write_text("<configuration><gui><apikey>custom-key</apikey></gui></configuration>")
+        monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
+        monkeypatch.setenv("SYNCTHING_CONFIG", str(custom))
+
+        assert st_mod._read_gui_config() == ("custom-key", None, False)
+
     def test_reads_gui_address_and_tls_from_config_xml(self, tmp_path, monkeypatch):
         _write_config_xml(tmp_path, """<configuration>
   <gui enabled="true" tls="true"><address>127.0.0.1:9999</address><apikey>k</apikey></gui>

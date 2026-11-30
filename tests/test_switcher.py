@@ -389,3 +389,33 @@ def test_switch_shares_a_profile_only_when_it_is_opted_in(tmp_path, fake_steam_u
     run_switch(str(emu_dir))
     assert calls == ["TestUser"]
     assert "Syncthing: Successfully auto-registered" in capsys.readouterr().out
+
+
+def test_new_profile_gets_retroarch_skeleton(tmp_path, fake_steam_user):
+    emu_dir = tmp_path / "Emulation"
+    emu_dir.mkdir()
+
+    _, real_target = run_switch(str(emu_dir))
+
+    assert os.path.isdir(os.path.join(real_target, "retroarch", "saves"))
+    assert os.path.isdir(os.path.join(real_target, "retroarch", "states"))
+
+
+def test_retroarch_skeleton_leaves_existing_content_untouched(tmp_path, fake_steam_user):
+    emu_dir = tmp_path / "Emulation"
+    saves_dir = emu_dir / "saves"
+    (saves_dir / "retroarch" / "saves").mkdir(parents=True)
+    (saves_dir / "retroarch" / "saves" / "game.srm").write_text("save data")
+    # EmuDeck makes retroarch/states a symlink into RetroArch's own folder.
+    ra_states = tmp_path / "ra_states"
+    ra_states.mkdir()
+    (saves_dir / "retroarch" / "states").symlink_to(ra_states)
+
+    _, real_target = run_switch(str(emu_dir))
+
+    ra = os.path.join(real_target, "retroarch")
+    assert open(os.path.join(ra, "saves", "game.srm")).read() == "save data"
+    assert os.readlink(os.path.join(ra, "states")) == str(ra_states)
+    # Merge had no conflicts, so the backup is marked safe to prune.
+    backup = next(p for p in emu_dir.iterdir() if p.name.startswith("saves.bak-"))
+    assert (backup / ".emu-stitch-merged").is_file()

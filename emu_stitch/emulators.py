@@ -226,9 +226,10 @@ def audit_emulator_saves(active_link: str) -> List[Dict[str, str]]:
             })
 
     # 3. RetroArch / General Save Files (.srm, .sav, .state)
-    # NOTE: RetroArch saves are detected and reported here but are NOT automatically
-    # symlink-routed on profile switch. RetroArch users should manually configure
-    # their saves/states directories to point inside ~/Emulation/saves/<profile>/retroarch/.
+    # NOTE: RetroArch's own config isn't touched. It follows the switch when its
+    # save/state directories point through the active symlink:
+    # ~/Emulation/saves/retroarch/saves and ~/Emulation/saves/retroarch/states
+    # (EmuDeck's defaults). Every profile gets those folders on switch.
     for root, _, files in os.walk(active_link):
         rel = os.path.relpath(root, active_link)
         if rel.startswith("ryujinx") or rel.startswith("Cemu"):

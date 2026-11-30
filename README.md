@@ -31,7 +31,7 @@ emu-stitch works alongside [EmuDeck](https://www.emudeck.com/) and uses its `~/E
 |---|---|---|---|
 | Ryujinx (Nintendo Switch) | Automatic | Yes | Routes `bis/user/save`, `saveMeta` and the save index. Native and Flatpak. See [Ryujinx save index](#ryujinx-save-index) |
 | Cemu (Wii U) | Automatic | Yes | Routes `mlc01/usr/save`. Native and Flatpak. Not switched while Cemu is running |
-| RetroArch / Standalone | Manual setup | Yes | See [RetroArch setup](#retroarch--standalone-emulators) |
+| RetroArch / Standalone | Automatic with EmuDeck's default paths | Yes | Follows the switch through `~/Emulation/saves`. See [RetroArch setup](#retroarch--standalone-emulators) |
 
 **Running emulators are left alone.** If Ryujinx or Cemu is running when you switch, `switch` doesn't touch that emulator's saves (an open save could be mid-write) and tells you to close it and run `emu-stitch switch` again. The watcher and autostart entry run `switch` for you the next time the account changes or you log in.
 
@@ -39,16 +39,16 @@ emu-stitch works alongside [EmuDeck](https://www.emudeck.com/) and uses its `~/E
 
 ### RetroArch / Standalone Emulators
 
-RetroArch save files (`.srm`, `.sav`, `.state`) are detected and shown in `emu-stitch audit`, but save directories are not automatically relinked on switch.
-
-To get per-user RetroArch profiles, point RetroArch's save directories at your emu-stitch profile tree (**Settings → Directory**):
+RetroArch save files (`.srm`, `.sav`, `.state`) are detected and shown in `emu-stitch audit`. emu-stitch doesn't edit RetroArch's config. Instead, RetroArch follows the switch when its save directories point through the active `~/Emulation/saves` symlink (**Settings → Directory**):
 
 ```
-Save Files:   ~/Emulation/saves_by_user/<username>/retroarch/saves
-Save States:  ~/Emulation/saves_by_user/<username>/retroarch/states
+Save Files:   ~/Emulation/saves/retroarch/saves
+Save States:  ~/Emulation/saves/retroarch/states
 ```
 
-Once configured, emu-stitch's profile switch covers RetroArch automatically because those directories already live inside the managed profile tree.
+**EmuDeck users need no RetroArch setup:** these are the paths EmuDeck configures by default. Without EmuDeck, set them once in RetroArch.
+
+Every profile gets `retroarch/saves` and `retroarch/states` folders when it's switched to, so each user has their own RetroArch saves and states. Don't point RetroArch at `~/Emulation/saves_by_user/<username>/…`: that would pin every profile to one user's saves.
 
 ---
 
@@ -235,7 +235,9 @@ loginusers.vdf parsed → active user: alice
     │   │   └── saveIndex/                  ← Ryujinx's save index for this profile
     │   ├── Cemu/
     │   │   └── saves/
-    │   └── retroarch/                      ← manual setup only
+    │   └── retroarch/                      ← created on switch
+    │       ├── saves/
+    │       └── states/
     └── bob/
         └── ...
 ```

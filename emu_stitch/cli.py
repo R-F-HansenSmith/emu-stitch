@@ -18,7 +18,8 @@ from .config import (
     DEFAULT_BACKUP_RETENTION,
     is_configured,
     set_backup_retention,
-    set_syncthing_sync_profiles,
+    get_synced_profiles,
+    set_profile_synced,
 )
 from . import __version__
 from .detector import detect_emulation_dir, detect_active_steam_user
@@ -48,10 +49,12 @@ from .syncthing import (
     ensure_syncthing_service,
     get_syncthing_credentials,
     share_profile_folder,
+    unshare_profile_folder,
     auto_pair_device,
     remove_paired_device,
     get_paired_devices_status,
-    get_profile_sync_status
+    get_profile_sync_status,
+    FOLDER_ID_PREFIX,
 )
 
 console = Console()
@@ -213,7 +216,8 @@ def cmd_setup(args):
             )
 
         do_syncthing_register = prompt_yes_no(
-            "Register your save folder with Syncthing for cross-machine sync?",
+            "Sync the current Steam user's save profile to your other machines with Syncthing? "
+            "(Other profiles stay unsynced until you run 'emu-stitch sync <profile> on'.)",
             default=True, auto_yes=auto_yes,
         )
 
@@ -237,7 +241,7 @@ def cmd_setup(args):
     if do_syncthing_enable:
         changes.append("Enable and start syncthing.service")
     if do_syncthing_register:
-        changes.append("Register save folder in Syncthing")
+        changes.append("Sync the current save profile via Syncthing")
     if not backup_config_done:
         changes.append(f"Set backup retention to {backup_retention} (0 = keep forever)")
     changes.append("Switch active save profile symlink")
@@ -283,7 +287,7 @@ def cmd_setup(args):
             print_warning(f"Syncthing service: {msg}")
 
     if do_syncthing_register:
-        set_syncthing_sync_profiles(True)
+        set_profile_synced(profile, True)
         st_ok, st_msg = share_profile_folder(profile, path)
         if st_ok:
             print_success(f"Syncthing folder: {st_msg}")
@@ -306,6 +310,36 @@ def cmd_switch(args):
     profile, path = run_switch(emu_dir)
     print_success(f"Active save profile set to: {profile}")
     cprint(f"  Target Path: {esc(path)}")
+
+def cmd_sync(args):
+    """Opt a profile in to or out of Syncthing sync. Never touches save files."""
+    emu_dir = args.dir or detect_emulation_dir()
+    profiles = list_profiles(emu_dir)
+    profile = next((p for p in profiles if p["name"] == args.profile), None)
+    if profile is None:
+        known = ", ".join(p["name"] for p in profiles) or "none yet"
+        print_error(f"Unknown profile '{args.profile}'. Known profiles: {known}")
+        sys.exit(1)
+    name = profile["name"]
+    folder = f"{FOLDER_ID_PREFIX}{name.lower()}"
+
+    if args.state == "on":
+        set_profile_synced(name, True)
+        ok, msg = share_profile_folder(name, profile["path"])
+        print_success(f"Profile '{name}' is now synced (Syncthing folder '{folder}' -> {profile['path']})")
+        if not ok:
+            print_warning(f"Syncthing: {msg}. Re-run this command once Syncthing is running.")
+            return
+        cprint(f"  {esc(msg)}")
+        cprint("  To also share it with a machine that isn't syncing any profile yet, run 'emu-stitch pair <DEVICE-ID>'.")
+    else:
+        set_profile_synced(name, False)
+        ok, msg = unshare_profile_folder(name)
+        print_success(f"Profile '{name}' is no longer synced. Its save files are untouched.")
+        if ok:
+            cprint(f"  {esc(msg)}")
+        else:
+            print_warning(f"Syncthing: {msg}. Re-run this command once Syncthing is running to unshare '{folder}'.")
 
 def cmd_pair(args):
     print_banner()
@@ -381,9 +415,11 @@ def cmd_audit(args):
         table.add_column("NAME")
         table.add_column("STEAM ID3")
         table.add_column("ACTIVE", justify="center")
+        table.add_column("SYNCED", justify="center")
         table.add_column("RYUJINX", justify="right")
         table.add_column("CEMU", justify="right")
         active_profile = None
+        synced = get_synced_profiles()
         for p in profiles:
             if p["active"]:
                 active_profile = p
@@ -394,6 +430,7 @@ def cmd_audit(args):
                 esc(p["name"]),
                 str(p["steamid3"]) if p.get("steamid3") else "-",
                 "●" if p["active"] else "",
+                "✔" if p["name"] in synced else "",
                 str(ryu_count),
                 str(cemu_count),
             )
@@ -579,6 +616,11 @@ def main():
         help="Also let this device create new synced folders here without asking (only for machines you fully control)",
     )
     parser_pair.set_defaults(func=cmd_pair)
+
+    parser_sync = subparsers.add_parser("sync", help="Choose whether a save profile is synced to your other machines via Syncthing")
+    parser_sync.add_argument("profile", help="Profile name, as shown by 'emu-stitch audit'")
+    parser_sync.add_argument("state", choices=["on", "off"], help="on: share this profile's folder with paired devices; off: stop sharing it (save files are untouched)")
+    parser_sync.set_defaults(func=cmd_sync)
 
     parser_reindex = subparsers.add_parser(
         "ryujinx-reindex",

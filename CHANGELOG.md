@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Sync
+- You now choose which profiles are synced. Previously, once sync was enabled in `setup`, every profile (every Steam account on a shared Deck) was registered and shared with every paired machine. New profiles are now not synced until you opt them in with `emu-stitch sync <profile> on`; `emu-stitch sync <profile> off` stops sharing one again without touching its save files. `setup` asks about the current profile only.
+- `pair` shares only opted-in profiles' folders, and `switch` never registers or re-shares a profile that isn't opted in.
+- `audit` shows which profiles are synced.
+- Upgrading keeps every profile that is already registered with Syncthing synced, so nothing changes for existing setups.
+
 ## 1.1.1
 
 ### Data safety

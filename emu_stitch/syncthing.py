@@ -17,9 +17,9 @@ import urllib.error
 import subprocess
 import logging
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
-from .config import get_synced_profiles
+from .config import get_synced_profiles, get_unsynced_profiles, is_profile_synced
 from .emulators import is_flatpak_installed
 
 Result = Tuple[bool, str]
@@ -264,7 +264,7 @@ def share_profile_folder(profile_name: str, profile_dir: str) -> Result:
     profile syncs to the same machines as the existing ones. Only for
     profiles the user opted in to syncing.
     """
-    if profile_name not in get_synced_profiles():
+    if not is_profile_synced(profile_name):
         return False, f"Profile '{profile_name}' is not synced (run 'emu-stitch sync {profile_name} on')"
     ok, msg = auto_add_syncthing_folder(profile_name, profile_dir)
     if not ok:
@@ -306,16 +306,66 @@ def unshare_profile_folder(profile_name: str) -> Result:
         me = (api.request("GET", "/rest/system/status") or {}).get("myID")
         devices = folder.get("devices", [])
         kept = [d for d in devices if d.get("deviceID") == me]
-        if len(kept) != len(devices):
-            api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}", {"devices": kept})
-        return True, f"Stopped sharing '{folder_id}' with {len(devices) - len(kept)} device(s)"
+        if len(kept) == len(devices):
+            return True, f"'{folder_id}' isn't shared with any other device"
+        removed = {d.get("deviceID") for d in devices} - {me}
+        # A device with autoAcceptFolders that still offers the folder would
+        # be re-added by Syncthing itself; ignoring the folder for it is the
+        # only thing Syncthing checks first. Done before removing the device.
+        for dev in api.request("GET", "/rest/config/devices") or []:
+            ignored = dev.get("ignoredFolders") or []
+            if (dev.get("deviceID") in removed and dev.get("autoAcceptFolders")
+                    and not any(i.get("id") == folder_id for i in ignored)):
+                api.request("PATCH", f"/rest/config/devices/{_q(dev['deviceID'])}", {
+                    "ignoredFolders": ignored + [{"id": folder_id, "label": folder.get("label", "")}]})
+        api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}", {"devices": kept})
+        return True, f"Stopped sharing '{folder_id}' with {len(removed)} device(s)"
     except Exception as e:
         return False, _api_error(e, "unsharing the folder")
 
 
+def unshare_opted_out_profiles() -> List[str]:
+    """Finish any `sync <profile> off` whose unshare didn't go through (e.g.
+    Syncthing was down): remove remote devices still on an opted-out
+    profile's folder. Never prompts or raises; stops at the first failure
+    (Syncthing unreachable) and the next switch/sync tries again. Returns a
+    message per folder it actually unshared."""
+    done = []
+    for name in get_unsynced_profiles():
+        ok, msg = unshare_profile_folder(name)
+        if not ok:
+            logging.info(f"Could not unshare opted-out profile '{name}': {msg}")
+            break
+        if msg.startswith("Stopped sharing"):
+            done.append(msg)
+    return done
+
+
+def shared_folder_ids() -> Optional[Set[str]]:
+    """IDs of emu-stitch folders Syncthing shares with at least one other
+    device, or None if Syncthing can't be reached."""
+    api = _connect()
+    if api is None:
+        return None
+    try:
+        folders = api.request("GET", "/rest/config/folders") or []
+        me = (api.request("GET", "/rest/system/status") or {}).get("myID")
+    except Exception as e:
+        logging.error(_api_error(e, "listing folders"))
+        return None
+    return {
+        f["id"] for f in folders
+        if f.get("id", "").startswith(FOLDER_ID_PREFIX)
+        and any(d.get("deviceID") != me for d in f.get("devices", []))
+    }
+
+
 def registered_profiles() -> Optional[List[str]]:
     """Names of the profiles that have an emu-stitch folder in Syncthing,
-    or None if Syncthing can't be reached."""
+    or None if Syncthing can't be reached. The folder ID (emustitch-<name in
+    lower case>) is what ties a folder to a profile; its path only supplies
+    the name's case, since it may point anywhere (e.g. a folder accepted from
+    another machine into Syncthing's default location)."""
     api = _connect()
     if api is None:
         return None
@@ -324,10 +374,13 @@ def registered_profiles() -> Optional[List[str]]:
     except Exception as e:
         logging.error(_api_error(e, "listing folders"))
         return None
-    return sorted(
-        os.path.basename(os.path.normpath(f.get("path", "")))
-        for f in folders if f.get("id", "").startswith(FOLDER_ID_PREFIX)
-    )
+    names = []
+    for f in folders:
+        name = f.get("id", "")[len(FOLDER_ID_PREFIX):]
+        if f.get("id", "").startswith(FOLDER_ID_PREFIX) and name:
+            base = os.path.basename(os.path.normpath(f.get("path", "")))
+            names.append(base if base.lower() == name else name)
+    return sorted(names)
 
 
 def get_profile_sync_status(profile_dir: str) -> Tuple[str, str]:

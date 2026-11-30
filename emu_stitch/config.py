@@ -57,30 +57,52 @@ def set_backup_retention(count: int) -> None:
     save_config(config)
 
 
+def _names(config: Dict[str, Any], key: str) -> List[str]:
+    value = config.get(key)
+    return value if isinstance(value, list) else []
+
+
 def get_synced_profiles() -> List[str]:
     """Profiles the user opted in to syncing. `switch` and `pair` only
     register and share these; new profiles are not synced until opted in."""
     config = load_config()
-    profiles = config.get("synced_profiles")
-    profiles = profiles if isinstance(profiles, list) else []
-    if config.get("syncthing_sync_profiles") is True:
-        # Upgrade from the old all-or-nothing setting: every profile folder
-        # it already registered stays synced.
+    profiles = _names(config, "synced_profiles")
+    if "syncthing_sync_profiles" not in config:
+        return profiles
+    if config["syncthing_sync_profiles"] is True:
+        # One-time upgrade from the old all-or-nothing setting: every profile
+        # folder it already registered stays synced, except any the user
+        # turned off since.
         from .syncthing import registered_profiles
         registered = registered_profiles()
-        if registered is None:  # Syncthing not reachable yet; retry next time
+        if registered is None:  # Syncthing not reachable yet; keep the flag, retry next time
             return profiles
-        profiles = sorted(set(profiles) | set(registered))
+        opted_out = {p.lower() for p in _names(config, "unsynced_profiles")}
+        have = {p.lower() for p in profiles}
+        profiles = sorted(profiles + [p for p in registered if p.lower() not in opted_out | have])
         config["synced_profiles"] = profiles
-        del config["syncthing_sync_profiles"]
-        save_config(config)
+    del config["syncthing_sync_profiles"]
+    save_config(config)
     return profiles
 
 
+def get_unsynced_profiles() -> List[str]:
+    """Profiles the user explicitly turned off with `sync <profile> off`."""
+    return _names(load_config(), "unsynced_profiles")
+
+
+def is_profile_synced(profile_name: str) -> bool:
+    # Case-insensitive, like the Syncthing folder IDs (emustitch-<name lower>).
+    return profile_name.lower() in {p.lower() for p in get_synced_profiles()}
+
+
 def set_profile_synced(profile_name: str, synced: bool) -> None:
-    profiles = [p for p in get_synced_profiles() if p != profile_name]
-    if synced:
-        profiles.append(profile_name)
+    """Opt a profile in or out. Opt-outs are recorded, so the one-time
+    migration from the old setting can never turn them back on."""
+    profiles = [p for p in get_synced_profiles() if p.lower() != profile_name.lower()]
     config = load_config()
+    unsynced = [p for p in _names(config, "unsynced_profiles") if p.lower() != profile_name.lower()]
+    (profiles if synced else unsynced).append(profile_name)
     config["synced_profiles"] = sorted(profiles)
+    config["unsynced_profiles"] = sorted(unsynced)
     save_config(config)

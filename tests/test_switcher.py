@@ -391,6 +391,17 @@ def test_switch_shares_a_profile_only_when_it_is_opted_in(tmp_path, fake_steam_u
     assert "Syncthing: Successfully auto-registered" in capsys.readouterr().out
 
 
+def test_switch_retries_unsharing_opted_out_profiles(tmp_path, fake_steam_user, monkeypatch, capsys):
+    monkeypatch.setattr(switcher_mod, "unshare_opted_out_profiles",
+                        lambda: ["Stopped sharing 'emustitch-bob' with 1 device(s)"])
+    emu_dir = tmp_path / "Emulation"
+    emu_dir.mkdir()
+
+    run_switch(str(emu_dir))
+
+    assert "Syncthing: Stopped sharing 'emustitch-bob'" in capsys.readouterr().out
+
+
 def test_new_profile_gets_retroarch_skeleton(tmp_path, fake_steam_user):
     emu_dir = tmp_path / "Emulation"
     emu_dir.mkdir()

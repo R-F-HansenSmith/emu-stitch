@@ -16,9 +16,9 @@ from typing import Dict, List, Optional, Tuple
 
 from .backups import migrate_to_backup
 from .detector import detect_emulation_dir, detect_active_steam_user, sanitize_name, steam_root
-from .config import get_synced_profiles
+from .config import is_profile_synced
 from .emulators import configure_all_emulators
-from .syncthing import generate_stignore, share_profile_folder
+from .syncthing import generate_stignore, share_profile_folder, unshare_opted_out_profiles
 
 
 def _atomic_write_json(path: str, data: Dict[str, str]) -> None:
@@ -142,10 +142,13 @@ def _run_switch_locked(emu_dir: str, saves_base: str) -> Tuple[str, str]:
     # Only profiles the user opted in to (setup / `sync <profile> on`) are
     # registered and shared; never prompt here, switch runs unattended.
     # Syncthing may not be up yet at login; the next switch simply tries again.
-    if profile_name in get_synced_profiles():
+    if is_profile_synced(profile_name):
         ok, msg = share_profile_folder(profile_name, real_target)
         if not ok or "shared with" in msg or "auto-registered" in msg:
             print(f"Syncthing: {msg}")
+    # Finish any opt-out whose unshare failed earlier (quiet if Syncthing is down).
+    for msg in unshare_opted_out_profiles():
+        print(f"Syncthing: {msg}")
 
     return profile_name, real_target
 

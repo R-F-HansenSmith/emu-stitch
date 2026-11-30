@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 ### Sync
-- You now choose which profiles are synced. Previously, once sync was enabled in `setup`, every profile (every Steam account on a shared Deck) was registered and shared with every paired machine. New profiles are now not synced until you opt them in with `emu-stitch sync <profile> on`; `emu-stitch sync <profile> off` stops sharing one again without touching its save files. `setup` asks about the current profile only.
+- You now choose which profiles are synced. Previously, once sync was enabled in `setup`, every profile (every Steam account on a shared Deck) was registered and shared with every paired machine. New profiles are now not synced until you opt them in with `emu-stitch sync <profile> on`; `emu-stitch sync <profile> off` stops sharing one again without touching its save files. `setup` asks about the current profile only. ([#1](https://github.com/R-F-HansenSmith/emu-stitch/issues/1))
 - `pair` shares only opted-in profiles' folders, and `switch` never registers or re-shares a profile that isn't opted in.
 - `audit` shows which profiles are synced.
 - `sync <profile>` matches the profile name regardless of case, like Syncthing's folder IDs.
@@ -11,11 +11,11 @@
 - `sync <profile> off` exits with an error if Syncthing can't be reached to stop sharing the folder (the opt-out is still recorded). Every later `switch` and `sync` quietly retries until the folder is no longer shared. `audit` shows `off (still shared)` for a profile that isn't synced but whose folder Syncthing still shares.
 - `sync <profile> off` also adds the folder to the ignored folders of devices paired with `--auto-accept`. Otherwise Syncthing re-shares the folder with such a device as soon as it offers it again.
 - Syncthing run by [SyncThingy](https://flathub.org/apps/com.github.zocker_160.SyncThingy) (Flatpak) now works. emu-stitch finds its `config.xml` inside the Flatpak sandbox, counts it as installed, and `setup` skips the systemd service step since SyncThingy starts Syncthing itself. This also applies when a native `syncthing` package is installed but its service isn't running, so emu-stitch never starts a second Syncthing next to SyncThingy. ([#2](https://github.com/R-F-HansenSmith/emu-stitch/issues/2))
-- New `SYNCTHING_CONFIG` environment variable points emu-stitch at Syncthing's `config.xml` when it lives somewhere non-standard.
+- New `SYNCTHING_CONFIG` environment variable points emu-stitch at Syncthing's `config.xml` when it lives somewhere non-standard. ([#2](https://github.com/R-F-HansenSmith/emu-stitch/issues/2))
 
 ### RetroArch
-- Every profile now gets `retroarch/saves` and `retroarch/states` folders when it's switched to, so RetroArch has somewhere to save for every user, not only the first. Existing folders, files and symlinks are never touched.
-- Docs: the README told users to point RetroArch at `~/Emulation/saves_by_user/<username>/retroarch/…`, which pins every profile to one user's saves. RetroArch should point through the switched symlink, `~/Emulation/saves/retroarch/saves` and `~/Emulation/saves/retroarch/states`. These are EmuDeck's defaults, so EmuDeck users need no RetroArch setup.
+- Every profile now gets `retroarch/saves` and `retroarch/states` folders when it's switched to, so RetroArch has somewhere to save for every user, not only the first. Existing folders, files and symlinks are never touched. ([#3](https://github.com/R-F-HansenSmith/emu-stitch/issues/3))
+- Docs: the README told users to point RetroArch at `~/Emulation/saves_by_user/<username>/retroarch/…`, which pins every profile to one user's saves. RetroArch should point through the switched symlink, `~/Emulation/saves/retroarch/saves` and `~/Emulation/saves/retroarch/states`. These are EmuDeck's defaults, so EmuDeck users need no RetroArch setup. ([#3](https://github.com/R-F-HansenSmith/emu-stitch/issues/3))
 
 ## 1.1.1
 

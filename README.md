@@ -330,7 +330,7 @@ If you want saves to always be up to date regardless of whether your other devic
 | `EMU_DIR` | `~/Emulation` | Override the Emulation directory path |
 | `EMUDECK_DIR` | — | Alternative env var for the Emulation directory |
 | `SYNCTHING_URL` | Read from Syncthing's `config.xml` (usually `http://127.0.0.1:8384`) | Override the Syncthing REST API base URL. Your Syncthing API key is sent to this URL, so only point it at a Syncthing instance you trust, and use `https://` for anything that isn't on this machine |
-| `SYNCTHING_CONFIG` | Native `~/.local/state/syncthing/config.xml` or `~/.config/syncthing/config.xml`, then the SyncThingy Flatpak's copies under `~/.var/app/com.github.zocker_160.SyncThingy/` | Path to Syncthing's `config.xml`, where emu-stitch reads the API key and GUI address. Set it if Syncthing keeps its config somewhere else |
+| `SYNCTHING_CONFIG` | Native `~/.local/state/syncthing/config.xml` or `~/.config/syncthing/config.xml`, and the SyncThingy Flatpak's copies under `~/.var/app/com.github.zocker_160.SyncThingy/` (checked first when SyncThingy is installed and the native `syncthing.service` isn't running) | Path to Syncthing's `config.xml`, where emu-stitch reads the API key and GUI address. Set it if Syncthing keeps its config somewhere else |
 
 ---
 

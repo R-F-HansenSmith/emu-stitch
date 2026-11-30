@@ -242,6 +242,7 @@ class TestEnsureSyncthing:
     @pytest.fixture(autouse=True)
     def native_syncthing(self, monkeypatch):
         monkeypatch.setattr(st_mod.shutil, "which", lambda name: "/usr/bin/syncthing")
+        monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: False)
 
     def test_returns_false_when_syncthing_not_installed(self, monkeypatch):
         monkeypatch.setattr(st_mod, "check_syncthing_installed", lambda: False)
@@ -329,17 +330,53 @@ class TestSyncThingy:
     def test_syncthingy_only_skips_systemd(self, monkeypatch, enable):
         monkeypatch.setattr(st_mod.shutil, "which", lambda name: None)
         monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: True)
-        run = MagicMock()
+        run = MagicMock(return_value=MagicMock(returncode=4, stdout=""))
         monkeypatch.setattr(subprocess, "run", run)
 
         ok, msg = ensure_syncthing_service(enable=enable)
 
         assert ok is True
         assert "SyncThingy" in msg
-        run.assert_not_called()
+        assert not [c for (c,), _ in run.call_args_list if "enable" in c]
+
+
+    @pytest.mark.parametrize("enable", [True, False])
+    def test_syncthingy_wins_over_inactive_native_service(self, monkeypatch, enable):
+        """Native binary on PATH (e.g. shipped by the distro) but SyncThingy is
+        what runs: never enable a second, competing native service."""
+        monkeypatch.setattr(st_mod.shutil, "which", lambda name: "/usr/bin/syncthing")
+        monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: True)
+        calls = []
+        monkeypatch.setattr(subprocess, "run",
+                            lambda cmd, **k: calls.append(cmd) or MagicMock(returncode=3, stdout="inactive\n"))
+
+        ok, msg = ensure_syncthing_service(enable=enable)
+
+        assert ok is True
+        assert "SyncThingy" in msg
+        assert not [c for c in calls if "enable" in c]
+
+    def test_active_native_service_wins_over_syncthingy(self, monkeypatch):
+        monkeypatch.setattr(st_mod.shutil, "which", lambda name: "/usr/bin/syncthing")
+        monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: True)
+        monkeypatch.setattr(subprocess, "run", lambda cmd, **k: MagicMock(returncode=0, stdout="active\n"))
+
+        assert ensure_syncthing_service(enable=False) == (True, "already running")
 
 
 class TestGuiConfig:
+    @pytest.mark.parametrize("managed,expected", [(True, "syncthingy-key"), (False, "test-api-key-123")])
+    def test_config_order_follows_which_syncthing_runs(self, tmp_path, monkeypatch, managed, expected):
+        _write_config_xml(tmp_path)
+        config_dir = tmp_path / ".var" / "app" / st_mod.SYNCTHINGY_FLATPAK / "config" / "syncthing"
+        config_dir.mkdir(parents=True)
+        (config_dir / "config.xml").write_text("<configuration><gui><apikey>syncthingy-key</apikey></gui></configuration>")
+        monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
+        monkeypatch.delenv("SYNCTHING_CONFIG", raising=False)
+        monkeypatch.setattr(st_mod, "_syncthingy_managed", lambda: managed)
+
+        assert st_mod._read_gui_config()[0] == expected
+
     @pytest.mark.parametrize("subdir", [".local/state/syncthing", "config/syncthing"])
     def test_reads_config_from_syncthingy_flatpak(self, tmp_path, monkeypatch, subdir):
         config_dir = tmp_path / ".var" / "app" / st_mod.SYNCTHINGY_FLATPAK / subdir
@@ -364,6 +401,7 @@ class TestGuiConfig:
   <gui enabled="true" tls="true"><address>127.0.0.1:9999</address><apikey>k</apikey></gui>
 </configuration>""")
         monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
+        monkeypatch.setattr(st_mod, "_syncthingy_managed", lambda: False)
 
         assert st_mod._read_gui_config() == ("k", "127.0.0.1:9999", True)
 

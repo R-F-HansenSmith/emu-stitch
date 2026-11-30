@@ -735,4 +735,4 @@ def test_cli_setup_syncthingy_only_skips_systemd_step(tmp_path, monkeypatch, cap
     out = capsys.readouterr().out
     assert "managed by SyncThingy" in out
     assert "syncthing.service" not in out
-    assert not [c for c in systemctl if c[0] == "systemctl"]
+    assert not [c for c in systemctl if "enable" in c]

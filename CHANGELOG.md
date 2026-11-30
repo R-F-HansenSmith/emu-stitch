@@ -7,7 +7,7 @@
 - `pair` shares only opted-in profiles' folders, and `switch` never registers or re-shares a profile that isn't opted in.
 - `audit` shows which profiles are synced.
 - Upgrading keeps every profile that is already registered with Syncthing synced, so nothing changes for existing setups.
-- Syncthing run by [SyncThingy](https://flathub.org/apps/com.github.zocker_160.SyncThingy) (Flatpak) now works. emu-stitch finds its `config.xml` inside the Flatpak sandbox, counts it as installed, and `setup` skips the systemd service step since SyncThingy starts Syncthing itself. ([#2](https://github.com/R-F-HansenSmith/emu-stitch/issues/2))
+- Syncthing run by [SyncThingy](https://flathub.org/apps/com.github.zocker_160.SyncThingy) (Flatpak) now works. emu-stitch finds its `config.xml` inside the Flatpak sandbox, counts it as installed, and `setup` skips the systemd service step since SyncThingy starts Syncthing itself. This also applies when a native `syncthing` package is installed but its service isn't running, so emu-stitch never starts a second Syncthing next to SyncThingy. ([#2](https://github.com/R-F-HansenSmith/emu-stitch/issues/2))
 - New `SYNCTHING_CONFIG` environment variable points emu-stitch at Syncthing's `config.xml` when it lives somewhere non-standard.
 
 ### RetroArch

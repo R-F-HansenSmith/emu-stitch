@@ -16,7 +16,9 @@ If several people share a Linux gaming machine (a handheld, a living-room PC, a 
 
 It also keeps saves synced across machines via [Syncthing](https://syncthing.net/), so your progress follows you from your handheld to your desktop and back. That's useful even if you're the only player.
 
-emu-stitch works alongside [EmuDeck](https://www.emudeck.com/) and uses its `~/Emulation` folder layout, but EmuDeck isn't required: without it, emu-stitch simply creates `~/Emulation/saves_by_user/` (or uses any folder you point it at with `--dir`).
+emu-stitch works alongside [EmuDeck](https://www.emudeck.com/) and uses its `Emulation` folder layout, but EmuDeck isn't required: without it, emu-stitch simply creates `saves_by_user/` in your Emulation folder.
+
+**Which Emulation folder:** `--dir` or `EMU_DIR` if you set one; otherwise `~/Emulation`, unless EmuDeck put it on an SD card or extra drive (an `Emulation` folder under `/run/media`, `/mnt` or `/media` that's in use while `~/Emulation` isn't). `emu-stitch audit` shows the one it detected (section 1). This README writes `~/Emulation` for it; substitute your own if it's elsewhere.
 
 **Key guarantees:**
 - Active save data is never deleted. Real directories are merged into the profile and then renamed to a timestamped backup before being replaced with symlinks. Old backups are pruned on a rolling basis (configurable, default: keep the last 3; set to 0 to keep every backup forever), but a backup is only ever pruned if every file in it is also in the profile, byte for byte, both when it's made and again right before it's pruned.
@@ -39,16 +41,16 @@ emu-stitch works alongside [EmuDeck](https://www.emudeck.com/) and uses its `~/E
 
 ### RetroArch / Standalone Emulators
 
-RetroArch save files (`.srm`, `.sav`, `.state`) are detected and shown in `emu-stitch audit`. emu-stitch doesn't edit RetroArch's config. Instead, RetroArch follows the switch when its save directories point through the active `~/Emulation/saves` symlink (**Settings → Directory**):
+RetroArch save files (`.srm`, `.sav`, `.state`) are detected and shown in `emu-stitch audit`. emu-stitch doesn't edit RetroArch's config. Instead, RetroArch follows the switch when its save directories point through the active `saves` symlink in your Emulation folder (the one `emu-stitch audit` shows; **Settings → Directory**):
 
 ```
-Save Files:   ~/Emulation/saves/retroarch/saves
-Save States:  ~/Emulation/saves/retroarch/states
+Save Files:   <Emulation folder>/saves/retroarch/saves     e.g. ~/Emulation/saves/retroarch/saves
+Save States:  <Emulation folder>/saves/retroarch/states    e.g. /run/media/deck/<card>/Emulation/saves/retroarch/states
 ```
 
 **EmuDeck users need no RetroArch setup:** these are the paths EmuDeck configures by default. Without EmuDeck, set them once in RetroArch.
 
-Every profile gets `retroarch/saves` and `retroarch/states` folders when it's switched to, so each user has their own RetroArch saves and states. Don't point RetroArch at `~/Emulation/saves_by_user/<username>/…`: that would pin every profile to one user's saves.
+Every profile gets `retroarch/saves` and `retroarch/states` folders when it's switched to, so each user has their own RetroArch saves and states. Don't point RetroArch at `<Emulation folder>/saves_by_user/<username>/…`: that would pin every profile to one user's saves.
 
 ---
 
@@ -114,7 +116,7 @@ Everything is per-user; nothing needs root.
 
 | What | Where | Created by |
 |---|---|---|
-| Save profiles and the active `saves` symlink | `~/Emulation/saves_by_user/`, `~/Emulation/saves` | `switch` / `setup` |
+| Save profiles and the active `saves` symlink | `saves_by_user/` and `saves` in your Emulation folder (default `~/Emulation`) | `switch` / `setup` |
 | Emulator save folders replaced by symlinks (originals kept as `*.bak-*`) | `~/.config/Ryujinx/bis/user/save{,Meta}`, `~/.local/share/Cemu/mlc01/usr/save` (and Flatpak equivalents) | `switch` / `setup` |
 | Settings (backup retention, which profiles are synced) | `~/.config/emu-stitch/config.json` | `setup` |
 | Ryujinx's save index replaced by a symlink into the profile (original kept as `*.bak-*`); its save counter set to this machine's range | `~/.config/Ryujinx/bis/system/save/8000000000000000` (and Flatpak equivalent) | `switch` / `setup` |
@@ -307,13 +309,13 @@ emu-stitch sync <PROFILE> on    # share saves_by_user/<PROFILE> with your paired
 emu-stitch sync <PROFILE> off   # stop sharing it
 ```
 
-`emu-stitch audit` shows which profiles are synced. `off` only removes the other machines from that profile's Syncthing folder: no save files are deleted on either machine, and the folder stays registered on this one. `on` shares it with the machines your other synced profiles go to; to add a machine that isn't syncing any profile yet, re-run `pair` (that's safe to repeat).
+Profile names match regardless of case. `emu-stitch audit` shows which profiles are synced, and `off (still shared)` for a profile that isn't but whose Syncthing folder is still shared with another device. `off` only removes the other machines from that profile's Syncthing folder: no save files are deleted on either machine, and the folder stays registered on this one. If Syncthing can't be reached, `off` still records your choice but exits with an error; every later `switch` and `sync` retries the unshare quietly until it goes through. Devices you paired with `--auto-accept` also get the folder added to their ignored folders, since Syncthing would otherwise re-share it as soon as such a device offers it again. `on` shares it with the machines your other synced profiles go to; to add a machine that isn't syncing any profile yet, re-run `pair` (that's safe to repeat).
 
 `pair` shares every opted-in profile's folder with the other device. It does **not** let that device push new folders to you unless you pass `--auto-accept`. That option makes Syncthing create any folder the device offers (by default under your home directory) without asking, skipping the per-profile share offers above, so only use it between machines you fully control.
 
 If a Syncthing folder for a profile already exists but points at a different path (for example because your Emulation folder moved to an SD card), emu-stitch won't change it. Update the path in Syncthing's web UI yourself, after checking both locations.
 
-Each user's profile is registered as a separate Syncthing folder (`emustitch-<username>`), so alice and bob's saves sync independently. Once a profile is opted in, `switch` registers its folder and shares it with the same devices as your other synced profiles. Upgrading from 1.1.x keeps every profile that was already registered with Syncthing synced.
+Each user's profile is registered as a separate Syncthing folder (`emustitch-<username>`), so alice and bob's saves sync independently. Once a profile is opted in, `switch` registers its folder and shares it with the same devices as your other synced profiles. Upgrading from 1.1.x with sync enabled keeps each profile whose `emustitch-<name>` folder is registered in Syncthing synced (matched by folder ID, so a folder whose path you changed still counts). A profile without a registered folder, e.g. one not switched to since you enabled sync, is no longer shared automatically: opt it in with `sync <profile> on`. This upgrade runs once, the first time emu-stitch reaches Syncthing.
 
 **Syncing is not a backup.** Syncthing copies deletions and mistakes to every device just as faithfully as it copies progress, so keep separate backups (see [Installation](#installation)).
 

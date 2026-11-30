@@ -303,6 +303,7 @@ def _mock_audit_deps(monkeypatch, cli_mod, emu_dir, active_steamid, profiles):
     monkeypatch.setattr(cli_mod, "ensure_syncthing_service", lambda enable=False: (False, "not running"))
     monkeypatch.setattr(cli_mod, "list_profiles", lambda emu_dir: profiles)
     monkeypatch.setattr(cli_mod, "audit_emulator_saves", lambda path: [])
+    monkeypatch.setattr(cli_mod, "shared_folder_ids", lambda: None)
 
 
 def test_cli_audit_warns_when_steam_user_diverges_from_active_profile(tmp_path, monkeypatch, capsys):
@@ -641,7 +642,7 @@ def test_reindex_does_not_warn_about_unused_duplicates(tmp_path, monkeypatch, ca
 
 
 class TestSyncCommand:
-    def _run(self, monkeypatch, tmp_path, *argv):
+    def _run(self, monkeypatch, tmp_path, *argv, unshare_ok=True):
         monkeypatch.setattr(sys, "argv", ["emu-stitch", "sync", *argv])
         monkeypatch.setattr(cli_mod, "detect_emulation_dir", lambda: str(tmp_path))
         monkeypatch.setattr(cli_mod, "list_profiles", lambda emu_dir: [
@@ -652,14 +653,17 @@ class TestSyncCommand:
         monkeypatch.setattr(cli_mod, "share_profile_folder",
                             lambda name, path: calls.append(("share", name, path)) or (True, "shared with 1 paired device(s)"))
         monkeypatch.setattr(cli_mod, "unshare_profile_folder",
-                            lambda name: calls.append(("unshare", name)) or (True, "Stopped sharing"))
+                            lambda name: calls.append(("unshare", name))
+                            or ((True, "Stopped sharing") if unshare_ok else (False, "Could not reach Syncthing")))
+        monkeypatch.setattr(cli_mod, "unshare_opted_out_profiles",
+                            lambda: calls.append(("converge",)) or ["Stopped sharing 'emustitch-carol' with 1 device(s)"])
         cli_mod.main()
         return calls
 
     def test_on_opts_in_and_shares_the_profile_folder(self, tmp_path, monkeypatch, capsys):
         from emu_stitch.config import get_synced_profiles
         calls = self._run(monkeypatch, tmp_path, "Bob", "on")
-        assert calls == [("share", "Bob", "/profiles/Bob")]
+        assert calls == [("share", "Bob", "/profiles/Bob"), ("converge",)]
         assert get_synced_profiles() == ["Bob"]
         assert "emustitch-bob" in capsys.readouterr().out
 
@@ -668,9 +672,28 @@ class TestSyncCommand:
         set_profile_synced("alice", True)
         set_profile_synced("Bob", True)
         calls = self._run(monkeypatch, tmp_path, "Bob", "off")
-        assert calls == [("unshare", "Bob")]
+        assert calls == [("unshare", "Bob"), ("converge",)]
         assert get_synced_profiles() == ["alice"]
-        assert "untouched" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "untouched" in out
+        assert "emustitch-carol" in out  # earlier failed opt-outs converge too
+
+    def test_off_fails_loudly_when_unshare_fails(self, tmp_path, monkeypatch, capsys):
+        from emu_stitch.config import get_synced_profiles, set_profile_synced
+        set_profile_synced("Bob", True)
+        with pytest.raises(SystemExit) as exc:
+            self._run(monkeypatch, tmp_path, "Bob", "off", unshare_ok=False)
+        assert exc.value.code == 1
+        assert get_synced_profiles() == []  # still opted out; switch retries the unshare
+        out = capsys.readouterr()
+        assert "no longer synced" not in out.out
+        assert "still shared" in out.err and "Could not reach Syncthing" in out.err
+
+    def test_profile_name_matches_case_insensitively(self, tmp_path, monkeypatch):
+        from emu_stitch.config import get_synced_profiles
+        calls = self._run(monkeypatch, tmp_path, "bob", "on")
+        assert calls[0] == ("share", "Bob", "/profiles/Bob")
+        assert get_synced_profiles() == ["Bob"]
 
     def test_unknown_profile_exits_without_changes(self, tmp_path, monkeypatch, capsys):
         from emu_stitch.config import is_configured
@@ -695,6 +718,27 @@ def test_cli_audit_marks_synced_profiles(tmp_path, monkeypatch, capsys):
     assert "SYNCED" in next(l for l in lines if "NAME" in l)
     assert "✔" not in next(l for l in lines if "alice" in l)
     assert "✔" in next(l for l in lines if "bob" in l)
+
+
+def test_cli_audit_flags_opted_out_profiles_still_shared_in_syncthing(tmp_path, monkeypatch, capsys):
+    from emu_stitch.config import set_profile_synced
+    set_profile_synced("Bob", True)
+    set_profile_synced("alice", False)
+    monkeypatch.setattr(sys, "argv", ["emu-stitch", "audit"])
+    _mock_audit_deps(monkeypatch, cli_mod, tmp_path, "1", [
+        {"name": "alice", "path": "/profiles/alice", "active": True, "steamid3": "1"},
+        {"name": "bob", "path": "/profiles/bob", "active": False, "steamid3": None},
+        {"name": "carol", "path": "/profiles/carol", "active": False, "steamid3": None},
+    ])
+    monkeypatch.setattr(cli_mod, "shared_folder_ids", lambda: {"emustitch-alice", "emustitch-bob"})
+
+    cli_mod.main()
+
+    lines = capsys.readouterr().out.split("Save Profiles")[1].splitlines()
+    assert "still shared" in next(l for l in lines if "alice" in l)
+    assert "✔" in next(l for l in lines if "bob" in l)  # case-insensitive match
+    carol = next(l for l in lines if "carol" in l)
+    assert "✔" not in carol and "still shared" not in carol
 
 
 def test_cli_setup_opts_in_only_the_current_profile(tmp_path, monkeypatch):

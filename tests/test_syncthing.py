@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import emu_stitch.syncthing as st_mod
-from emu_stitch.config import get_synced_profiles, load_config, save_config, set_profile_synced
+from emu_stitch.config import get_synced_profiles, is_profile_synced, load_config, save_config, set_profile_synced
 from emu_stitch.syncthing import (
     SyncthingAPI,
     _base_url_from_gui,
@@ -22,6 +22,8 @@ from emu_stitch.syncthing import (
     get_syncthing_credentials,
     remove_paired_device,
     share_profile_folder,
+    shared_folder_ids,
+    unshare_opted_out_profiles,
     unshare_profile_folder,
 )
 
@@ -764,6 +766,70 @@ class TestUnshareProfileFolder:
         assert ok is True
         assert fake_st.folders == []
 
+    def test_auto_accept_peers_ignore_the_folder_so_they_cant_reshare_it(self, fake_st):
+        # Syncthing re-adds an auto-accept device that still offers the folder
+        # unless the folder is in that device's ignoredFolders.
+        fake_st.my_id = "SELF"
+        fake_st.devices = [
+            {"deviceID": "HUB", "autoAcceptFolders": True, "ignoredFolders": [{"id": "other"}]},
+            {"deviceID": "DESK", "autoAcceptFolders": False},
+            {"deviceID": "PHONE", "autoAcceptFolders": True},  # not on this folder
+        ]
+        fake_st.folders = [{"id": "emustitch-bob", "label": "Emulator Saves - bob", "path": "/b",
+                            "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}, {"deviceID": "DESK"}]}]
+
+        ok, _ = unshare_profile_folder("bob")
+        unshare_profile_folder("bob")  # idempotent
+
+        assert ok is True
+        devices = {d["deviceID"]: d for d in fake_st.devices}
+        assert devices["HUB"]["ignoredFolders"] == [
+            {"id": "other"}, {"id": "emustitch-bob", "label": "Emulator Saves - bob"}]
+        assert "ignoredFolders" not in devices["DESK"]
+        assert "ignoredFolders" not in devices["PHONE"]
+        # The ignore is in place before the device is removed from the folder.
+        methods = [(m, p) for m, p, _ in fake_st.requests if m == "PATCH"]
+        assert methods == [("PATCH", "/rest/config/devices/HUB"), ("PATCH", "/rest/config/folders/emustitch-bob")]
+
+
+class TestConvergeOptedOut:
+    def test_removes_devices_still_on_opted_out_folders_only(self, fake_st):
+        set_profile_synced("bob", False)
+        fake_st.my_id = "SELF"
+        fake_st.folders = [
+            {"id": "emustitch-bob", "path": "/b", "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}]},
+            # Never opted in or out: shared by hand, so it isn't ours to change.
+            {"id": "emustitch-carol", "path": "/c", "devices": [{"deviceID": "HUB"}]},
+        ]
+
+        msgs = unshare_opted_out_profiles()
+
+        assert msgs == ["Stopped sharing 'emustitch-bob' with 1 device(s)"]
+        assert fake_st.folders[0]["devices"] == [{"deviceID": "SELF"}]
+        assert fake_st.folders[1]["devices"] == [{"deviceID": "HUB"}]
+        assert unshare_opted_out_profiles() == []  # already converged
+
+    def test_quiet_when_syncthing_is_down(self, monkeypatch):
+        import urllib.error
+        set_profile_synced("bob", False)
+        set_profile_synced("carol", False)
+        monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")) as op:
+            assert unshare_opted_out_profiles() == []
+        assert op.call_count == 1  # gives up after the first failure, no second timeout
+
+    def test_shared_folder_ids_is_none_when_syncthing_is_unreachable(self, no_api_key):
+        assert shared_folder_ids() is None
+
+    def test_shared_folder_ids(self, fake_st):
+        fake_st.my_id = "SELF"
+        fake_st.folders = [
+            {"id": "emustitch-bob", "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}]},
+            {"id": "emustitch-alice", "devices": [{"deviceID": "SELF"}]},
+            {"id": "personal", "devices": [{"deviceID": "HUB"}]},
+        ]
+        assert shared_folder_ids() == {"emustitch-bob"}
+
 
 class TestSyncedProfilesMigration:
     def test_old_sync_flag_keeps_registered_profiles_synced(self, fake_st):
@@ -788,6 +854,45 @@ class TestSyncedProfilesMigration:
         assert get_synced_profiles() == []
         save_config({"syncthing_sync_profiles": False})
         assert get_synced_profiles() == []
+        assert load_config() == {}
+
+    def test_opt_out_while_syncthing_is_down_survives_the_migration(self, fake_st, monkeypatch):
+        # Reported bug: `sync bob off` before Syncthing was up was undone by
+        # the migration, so the next `switch` re-shared bob.
+        save_config({"syncthing_sync_profiles": True})
+        fake_st.folders = [
+            {"id": "emustitch-alice", "path": "/e/saves_by_user/alice"},
+            {"id": "emustitch-bob", "path": "/e/saves_by_user/bob"},
+        ]
+        read_gui = st_mod._read_gui_config
+        monkeypatch.setattr(st_mod, "_read_gui_config", lambda: (None, None, False))
+        set_profile_synced("bob", False)
+        assert load_config()["syncthing_sync_profiles"] is True  # intent kept until reachable
+
+        monkeypatch.setattr(st_mod, "_read_gui_config", read_gui)
+        assert get_synced_profiles() == ["alice"]
+        assert "syncthing_sync_profiles" not in load_config()
+
+    def test_migration_runs_once(self, fake_st):
+        save_config({"syncthing_sync_profiles": True})
+        fake_st.folders = [{"id": "emustitch-alice", "path": "/e/saves_by_user/alice"}]
+        assert get_synced_profiles() == ["alice"]
+        set_profile_synced("alice", False)
+        fake_st.folders.append({"id": "emustitch-bob", "path": "/e/saves_by_user/bob"})
+
+        assert get_synced_profiles() == []
+
+    def test_migration_names_profiles_by_folder_id_not_path(self, fake_st):
+        save_config({"syncthing_sync_profiles": True})
+        fake_st.folders = [
+            {"id": "emustitch-alice", "path": "/e/saves_by_user/Alice"},
+            # Accepted from a peer into Syncthing's default folder path.
+            {"id": "emustitch-bob", "path": "/home/deck/Emulator Saves - Bob"},
+        ]
+
+        assert get_synced_profiles() == ["Alice", "bob"]
+        assert is_profile_synced("Bob") and is_profile_synced("alice")
+        assert not is_profile_synced("carol")
 
     def test_opt_in_and_out(self):
         set_profile_synced("bob", True)

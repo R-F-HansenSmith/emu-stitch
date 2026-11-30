@@ -49,6 +49,8 @@ from .syncthing import (
     ensure_syncthing_service,
     get_syncthing_credentials,
     share_profile_folder,
+    shared_folder_ids,
+    unshare_opted_out_profiles,
     unshare_profile_folder,
     auto_pair_device,
     remove_paired_device,
@@ -315,7 +317,9 @@ def cmd_sync(args):
     """Opt a profile in to or out of Syncthing sync. Never touches save files."""
     emu_dir = args.dir or detect_emulation_dir()
     profiles = list_profiles(emu_dir)
-    profile = next((p for p in profiles if p["name"] == args.profile), None)
+    # Case-insensitive: Syncthing folder IDs are lower case, and switch never
+    # creates two profiles differing only by case.
+    profile = next((p for p in profiles if p["name"].lower() == args.profile.lower()), None)
     if profile is None:
         known = ", ".join(p["name"] for p in profiles) or "none yet"
         print_error(f"Unknown profile '{args.profile}'. Known profiles: {known}")
@@ -329,17 +333,23 @@ def cmd_sync(args):
         print_success(f"Profile '{name}' is now synced (Syncthing folder '{folder}' -> {profile['path']})")
         if not ok:
             print_warning(f"Syncthing: {msg}. Re-run this command once Syncthing is running.")
-            return
-        cprint(f"  {esc(msg)}")
-        cprint("  To also share it with a machine that isn't syncing any profile yet, run 'emu-stitch pair <DEVICE-ID>'.")
+        else:
+            cprint(f"  {esc(msg)}")
+            cprint("  To also share it with a machine that isn't syncing any profile yet, run 'emu-stitch pair <DEVICE-ID>'.")
     else:
         set_profile_synced(name, False)
         ok, msg = unshare_profile_folder(name)
+        if not ok:
+            print_error(
+                f"Profile '{name}' is opted out, but '{folder}' is still shared: {msg}. "
+                "emu-stitch retries on every switch and sync; re-run this command once Syncthing "
+                "is running to be sure. Its save files are untouched."
+            )
+            sys.exit(1)
         print_success(f"Profile '{name}' is no longer synced. Its save files are untouched.")
-        if ok:
-            cprint(f"  {esc(msg)}")
-        else:
-            print_warning(f"Syncthing: {msg}. Re-run this command once Syncthing is running to unshare '{folder}'.")
+        cprint(f"  {esc(msg)}")
+    for msg in unshare_opted_out_profiles():
+        cprint(f"  Syncthing: {esc(msg)}")
 
 def cmd_pair(args):
     print_banner()
@@ -419,7 +429,8 @@ def cmd_audit(args):
         table.add_column("RYUJINX", justify="right")
         table.add_column("CEMU", justify="right")
         active_profile = None
-        synced = get_synced_profiles()
+        synced = {n.lower() for n in get_synced_profiles()}
+        shared = shared_folder_ids() or set()
         for p in profiles:
             if p["active"]:
                 active_profile = p
@@ -430,7 +441,9 @@ def cmd_audit(args):
                 esc(p["name"]),
                 str(p["steamid3"]) if p.get("steamid3") else "-",
                 "●" if p["active"] else "",
-                "✔" if p["name"] in synced else "",
+                "✔" if p["name"].lower() in synced
+                else "[yellow]off (still shared)[/]" if f"{FOLDER_ID_PREFIX}{p['name'].lower()}" in shared
+                else "",
                 str(ryu_count),
                 str(cemu_count),
             )

@@ -108,6 +108,17 @@ def _run_switch_locked(emu_dir: str, saves_base: str) -> Tuple[str, str]:
     if os.path.exists(active_link) and not os.path.islink(active_link):
         migrate_to_backup(active_link, target_profile_dir)
 
+    # RetroArch saves to saves/retroarch/{saves,states}; give every profile
+    # those folders. After the merge, and never touching an existing entry
+    # (EmuDeck may have made them symlinks).
+    for sub in ("saves", "states"):
+        path = os.path.join(target_profile_dir, "retroarch", sub)
+        if not os.path.lexists(path):
+            try:
+                os.makedirs(path)
+            except OSError as e:
+                print(f"Warning: could not create {path}: {e}")
+
     # Atomic symlink update: build the new symlink at a temp path, then
     # os.replace() it into place. This is atomic on POSIX and avoids any
     # window where `active_link` doesn't exist.

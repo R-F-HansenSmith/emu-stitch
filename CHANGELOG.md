@@ -8,6 +8,10 @@
 - `audit` shows which profiles are synced.
 - Upgrading keeps every profile that is already registered with Syncthing synced, so nothing changes for existing setups.
 
+### RetroArch
+- Every profile now gets `retroarch/saves` and `retroarch/states` folders when it's switched to, so RetroArch has somewhere to save for every user, not only the first. Existing folders, files and symlinks are never touched.
+- Docs: the README told users to point RetroArch at `~/Emulation/saves_by_user/<username>/retroarch/…`, which pins every profile to one user's saves. RetroArch should point through the switched symlink, `~/Emulation/saves/retroarch/saves` and `~/Emulation/saves/retroarch/states`. These are EmuDeck's defaults, so EmuDeck users need no RetroArch setup.
+
 ## 1.1.1
 
 ### Data safety

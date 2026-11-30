@@ -714,3 +714,25 @@ def test_cli_setup_opts_in_only_the_current_profile(tmp_path, monkeypatch):
 
     assert get_synced_profiles() == ["alice"]
     assert shared == ["alice"]
+
+
+def test_cli_setup_syncthingy_only_skips_systemd_step(tmp_path, monkeypatch, capsys):
+    import emu_stitch.syncthing as st_mod
+    monkeypatch.setattr(sys, "argv", ["emu-stitch", "setup", "-y"])
+    monkeypatch.setattr(cli_mod, "detect_emulation_dir", lambda: str(tmp_path / "Emulation"))
+    monkeypatch.setattr(cli_mod, "detect_installed_emulators", lambda: {"ryujinx": False, "cemu": False})
+    monkeypatch.setattr(st_mod.shutil, "which", lambda name: None)
+    monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: app_id == st_mod.SYNCTHINGY_FLATPAK)
+    systemctl = []
+    monkeypatch.setattr(st_mod.subprocess, "run", lambda cmd, **k: systemctl.append(cmd))
+    monkeypatch.setattr(cli_mod, "run_switch", lambda emu_dir: ("alice", "/path"))
+    monkeypatch.setattr(cli_mod, "setup_systemd_watcher", lambda emu_dir: (True, "watching"))
+    monkeypatch.setattr(cli_mod, "watcher_status", lambda emu_dir: "current")
+    monkeypatch.setattr(cli_mod, "share_profile_folder", lambda name, path: (True, "ok"))
+
+    cli_mod.main()
+
+    out = capsys.readouterr().out
+    assert "managed by SyncThingy" in out
+    assert "syncthing.service" not in out
+    assert not [c for c in systemctl if "enable" in c]

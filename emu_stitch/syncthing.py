@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional, Tuple
 
 from .config import get_synced_profiles
+from .emulators import is_flatpak_installed
 
 Result = Tuple[bool, str]
 
@@ -27,15 +28,40 @@ TIMEOUT_SECONDS = 5
 DEFAULT_BASE_URL = "http://127.0.0.1:8384"
 FOLDER_ID_PREFIX = "emustitch-"
 
-CONFIG_XML_CANDIDATES = [
+# SyncThingy (Flathub) runs Syncthing inside its sandbox, where Flatpak maps
+# XDG_STATE_HOME / XDG_CONFIG_HOME into ~/.var/app/<app-id>/. Its README
+# lists both locations: https://github.com/zocker-160/SyncThingy#note
+SYNCTHINGY_FLATPAK = "com.github.zocker_160.SyncThingy"
+
+NATIVE_CONFIG_XML = [
     "~/.local/state/syncthing/config.xml",
     "~/.config/syncthing/config.xml",
+]
+SYNCTHINGY_CONFIG_XML = [
+    f"~/.var/app/{SYNCTHINGY_FLATPAK}/.local/state/syncthing/config.xml",
+    f"~/.var/app/{SYNCTHINGY_FLATPAK}/config/syncthing/config.xml",
 ]
 
 
 def check_syncthing_installed() -> bool:
-    """Check if syncthing is installed in PATH."""
-    return shutil.which("syncthing") is not None
+    """Check if syncthing is in PATH or the SyncThingy Flatpak is installed."""
+    return shutil.which("syncthing") is not None or is_flatpak_installed(SYNCTHINGY_FLATPAK)
+
+
+def _syncthingy_managed() -> bool:
+    """True when SyncThingy is installed and no native syncthing.service is
+    active, i.e. SyncThingy runs Syncthing, even if a native binary (and its
+    config.xml) also exists, as on distro images that ship the package."""
+    if not is_flatpak_installed(SYNCTHINGY_FLATPAK):
+        return False
+    try:
+        res = subprocess.run(
+            ["systemctl", "--user", "is-active", "syncthing.service"],
+            capture_output=True, text=True, timeout=10,
+        )
+        return res.returncode != 0
+    except Exception:
+        return True
 
 
 def ensure_syncthing_service(enable: bool = False) -> Result:
@@ -44,7 +70,12 @@ def ensure_syncthing_service(enable: bool = False) -> Result:
     If enable=True, explicitly enables and starts the service.
     """
     if not check_syncthing_installed():
-        return False, "Syncthing executable not found in PATH."
+        return False, "Syncthing not found (neither in PATH nor the SyncThingy Flatpak)."
+    # Never offer to start a native service that would compete with
+    # SyncThingy's Syncthing for the same ports.
+    if _syncthingy_managed():
+        return True, ("managed by SyncThingy (Flatpak), not a systemd service; skipping the "
+                      "service step. Keep SyncThingy running (it can start itself on login).")
 
     if enable:
         try:
@@ -67,14 +98,22 @@ def ensure_syncthing_service(enable: bool = False) -> Result:
     except Exception as e:
         return False, f"Error checking syncthing service status: {e}"
     if res.returncode == 0 and "active" in res.stdout:
-        return True, "Syncthing service is running."
+        return True, "already running"
     return False, "Syncthing service is currently inactive."
 
 
 def _read_gui_config() -> Tuple[Optional[str], Optional[str], bool]:
     """Read (api_key, gui_address, tls) from the <gui> element of
-    Syncthing's config.xml, checking both the XDG State and Config dirs."""
-    for candidate in CONFIG_XML_CANDIDATES:
+    Syncthing's config.xml: SYNCTHING_CONFIG if set, otherwise the XDG State
+    and Config dirs (native, then SyncThingy's Flatpak sandbox)."""
+    override = os.environ.get("SYNCTHING_CONFIG")
+    if override:
+        candidates = [override]
+    elif _syncthingy_managed():
+        candidates = SYNCTHINGY_CONFIG_XML + NATIVE_CONFIG_XML
+    else:
+        candidates = NATIVE_CONFIG_XML + SYNCTHINGY_CONFIG_XML
+    for candidate in candidates:
         config_xml = os.path.expanduser(candidate)
         if not os.path.exists(config_xml):
             continue

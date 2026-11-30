@@ -19,6 +19,8 @@ import logging
 import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional, Tuple
 
+from .config import get_synced_profiles
+
 Result = Tuple[bool, str]
 
 TIMEOUT_SECONDS = 5
@@ -220,8 +222,11 @@ def share_profile_folder(profile_name: str, profile_dir: str) -> Result:
     """
     Register a profile's folder (auto_add_syncthing_folder) and share it with
     every device that already shares another emu-stitch folder, so a new
-    profile syncs to the same machines as the existing ones.
+    profile syncs to the same machines as the existing ones. Only for
+    profiles the user opted in to syncing.
     """
+    if profile_name not in get_synced_profiles():
+        return False, f"Profile '{profile_name}' is not synced (run 'emu-stitch sync {profile_name} on')"
     ok, msg = auto_add_syncthing_folder(profile_name, profile_dir)
     if not ok:
         return ok, msg
@@ -245,6 +250,45 @@ def share_profile_folder(profile_name: str, profile_dir: str) -> Result:
         return True, msg
     except Exception as e:
         return False, _api_error(e, "sharing the folder")
+
+
+def unshare_profile_folder(profile_name: str) -> Result:
+    """Stop sharing a profile's folder with every remote device. The folder
+    stays registered on this machine and its files are never touched."""
+    api = _connect()
+    if api is None:
+        return False, "Syncthing API Key not found in config.xml"
+    folder_id = f"{FOLDER_ID_PREFIX}{profile_name.lower()}"
+    try:
+        folders = api.request("GET", "/rest/config/folders") or []
+        folder = next((f for f in folders if f.get("id") == folder_id), None)
+        if folder is None:
+            return True, f"No Syncthing folder registered for '{profile_name}'"
+        me = (api.request("GET", "/rest/system/status") or {}).get("myID")
+        devices = folder.get("devices", [])
+        kept = [d for d in devices if d.get("deviceID") == me]
+        if len(kept) != len(devices):
+            api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}", {"devices": kept})
+        return True, f"Stopped sharing '{folder_id}' with {len(devices) - len(kept)} device(s)"
+    except Exception as e:
+        return False, _api_error(e, "unsharing the folder")
+
+
+def registered_profiles() -> Optional[List[str]]:
+    """Names of the profiles that have an emu-stitch folder in Syncthing,
+    or None if Syncthing can't be reached."""
+    api = _connect()
+    if api is None:
+        return None
+    try:
+        folders = api.request("GET", "/rest/config/folders") or []
+    except Exception as e:
+        logging.error(_api_error(e, "listing folders"))
+        return None
+    return sorted(
+        os.path.basename(os.path.normpath(f.get("path", "")))
+        for f in folders if f.get("id", "").startswith(FOLDER_ID_PREFIX)
+    )
 
 
 def get_profile_sync_status(profile_dir: str) -> Tuple[str, str]:
@@ -289,8 +333,8 @@ def get_profile_sync_status(profile_dir: str) -> Tuple[str, str]:
 
 def auto_pair_device(remote_device_id: str, auto_accept: bool = False) -> Result:
     """
-    Add remote_device_id to Syncthing and share every emu-stitch folder
-    with it. `auto_accept` additionally lets that device create new shared
+    Add remote_device_id to Syncthing and share the folders of every
+    profile the user opted in to syncing with it. `auto_accept` additionally lets that device create new shared
     folders on this machine without confirmation — off by default, since it
     extends far more trust than sharing save folders needs.
     """
@@ -311,10 +355,11 @@ def auto_pair_device(remote_device_id: str, auto_accept: bool = False) -> Result
         elif auto_accept:
             api.request("PATCH", dev_path, {"autoAcceptFolders": True})
 
+        synced_ids = {f"{FOLDER_ID_PREFIX}{p.lower()}" for p in get_synced_profiles()}
         shared = 0
         for folder in api.request("GET", "/rest/config/folders") or []:
             folder_id = folder.get("id", "")
-            if not folder_id.startswith(FOLDER_ID_PREFIX):
+            if folder_id not in synced_ids:
                 continue
             f_devices = folder.get("devices", [])
             if not any(d.get("deviceID") == remote_device_id for d in f_devices):

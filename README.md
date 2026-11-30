@@ -104,7 +104,7 @@ This will:
 2. Optionally enable desktop autostart (runs `emu-stitch switch` on login)
 3. Optionally install a watcher that switches profiles as soon as the Steam account changes, and picks up Ryujinx saves synced in from other machines
 4. Optionally enable the Syncthing background service
-5. Optionally register your save folder with Syncthing for sync
+5. Optionally sync the current Steam user's save profile with Syncthing (other profiles stay unsynced until you opt them in with `emu-stitch sync <profile> on`)
 
 Nothing is changed until you've answered every question and confirmed the summary.
 
@@ -116,14 +116,14 @@ Everything is per-user; nothing needs root.
 |---|---|---|
 | Save profiles and the active `saves` symlink | `~/Emulation/saves_by_user/`, `~/Emulation/saves` | `switch` / `setup` |
 | Emulator save folders replaced by symlinks (originals kept as `*.bak-*`) | `~/.config/Ryujinx/bis/user/save{,Meta}`, `~/.local/share/Cemu/mlc01/usr/save` (and Flatpak equivalents) | `switch` / `setup` |
-| Settings (backup retention) | `~/.config/emu-stitch/config.json` | `setup` |
+| Settings (backup retention, which profiles are synced) | `~/.config/emu-stitch/config.json` | `setup` |
 | Ryujinx's save index replaced by a symlink into the profile (original kept as `*.bak-*`); its save counter set to this machine's range | `~/.config/Ryujinx/bis/system/save/8000000000000000` (and Flatpak equivalent) | `switch` / `setup` |
 | Profile `.stignore`: skips lock files, Ryujinx's save counter and temporary commit folders | `saves_by_user/<name>/.stignore` | `switch` / `setup` |
 | Merged-away Ryujinx index conflict copies | `~/.local/state/emu-stitch/ryujinx-index-conflicts/` | `switch` (only after a sync conflict) |
 | Autostart entry | `~/.config/autostart/emu_stitch.desktop` | `setup` (if accepted) |
 | Watcher: runs `switch` when the Steam account changes, or when Ryujinx saves arrive from another machine | `~/.config/systemd/user/emu-stitch-watcher.{path,service}` | `setup` (if accepted) |
 | Syncthing user service enabled | `systemctl --user enable syncthing` | `setup` (if accepted) |
-| Syncthing folders (`emustitch-<name>`) and paired devices | Syncthing's config, via its local REST API | `setup` / `pair`, and `switch` for new profiles if sync is enabled |
+| Syncthing folders (`emustitch-<name>`) and paired devices | Syncthing's config, via its local REST API | `setup` / `sync` / `pair`, and `switch` for profiles you opted in to sync |
 | `PATH` entry in your shell startup file | e.g. `~/.bashrc` | `install.sh` (only if needed) |
 
 `./uninstall.sh` removes the command, autostart entry, watcher units and settings. It leaves your saves, backups and Syncthing config alone.
@@ -147,6 +147,8 @@ emu-stitch audit              # Show full system health: saves, sync status, dev
 emu-stitch pair <DEVICE-ID>   # Pair with a remote machine for save sync
 emu-stitch pair --auto-accept <DEVICE-ID>   # ...and trust it to add new synced folders here (see below)
 emu-stitch unpair <DEVICE-ID> # Remove a previously paired remote machine
+emu-stitch sync <PROFILE> on  # Sync this profile to your paired machines
+emu-stitch sync <PROFILE> off # Stop syncing it (its save files are untouched)
 emu-stitch ryujinx-reindex    # Repair: rebuild the active profile's Ryujinx save index (see below)
 
 emu-stitch --dir /path/to/Emulation setup   # Use a custom Emulation directory
@@ -286,7 +288,7 @@ emu-stitch uses [Syncthing](https://syncthing.net/) to sync saves between machin
 **Setup:**
 
 1. Install Syncthing on both machines
-2. Run `emu-stitch setup` on each machine to register save folders
+2. Run `emu-stitch setup` on each machine and say yes to syncing the current profile
 3. Find the Device ID on machine B: `emu-stitch audit` (shown in section 5)
 4. On machine A, pair with machine B:
    ```bash
@@ -294,11 +296,22 @@ emu-stitch uses [Syncthing](https://syncthing.net/) to sync saves between machin
    ```
 5. Accept the device and share requests in Syncthing's web UI on machine B
 
-`pair` shares every `emustitch-*` folder with the other device. It does **not** let that device push new folders to you unless you pass `--auto-accept`. That option makes Syncthing create any folder the device offers (by default under your home directory) without asking, so only use it between machines you fully control.
+**What gets shared:** each profile is its own Syncthing folder, `emustitch-<name>` (the name in lower case), pointing at `saves_by_user/<name>`. Only profiles you opted in to are shared; nothing else in your Emulation folder is. On the receiving machine each profile shows up as a separate folder share offer, so you can accept the ones you want there and decline the rest.
+
+**Choosing which profiles sync:** a new profile (a new Steam account on a shared Deck) is **not** synced until you opt it in. `setup` asks about the current profile; for any other profile run:
+
+```bash
+emu-stitch sync <PROFILE> on    # share saves_by_user/<PROFILE> with your paired machines
+emu-stitch sync <PROFILE> off   # stop sharing it
+```
+
+`emu-stitch audit` shows which profiles are synced. `off` only removes the other machines from that profile's Syncthing folder: no save files are deleted on either machine, and the folder stays registered on this one. `on` shares it with the machines your other synced profiles go to; to add a machine that isn't syncing any profile yet, re-run `pair` (that's safe to repeat).
+
+`pair` shares every opted-in profile's folder with the other device. It does **not** let that device push new folders to you unless you pass `--auto-accept`. That option makes Syncthing create any folder the device offers (by default under your home directory) without asking, skipping the per-profile share offers above, so only use it between machines you fully control.
 
 If a Syncthing folder for a profile already exists but points at a different path (for example because your Emulation folder moved to an SD card), emu-stitch won't change it. Update the path in Syncthing's web UI yourself, after checking both locations.
 
-Each user's profile is registered as a separate Syncthing folder (`emustitch-<username>`), so alice and bob's saves sync independently. If you enabled sync in `setup`, profiles created later (a new Steam account on the handheld) are registered on their first `switch` and shared with the same devices as your other profiles.
+Each user's profile is registered as a separate Syncthing folder (`emustitch-<username>`), so alice and bob's saves sync independently. Once a profile is opted in, `switch` registers its folder and shares it with the same devices as your other synced profiles. Upgrading from 1.1.x keeps every profile that was already registered with Syncthing synced.
 
 **Syncing is not a backup.** Syncthing copies deletions and mistakes to every device just as faithfully as it copies progress, so keep separate backups (see [Installation](#installation)).
 

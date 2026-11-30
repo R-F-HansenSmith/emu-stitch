@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import emu_stitch.syncthing as st_mod
+from emu_stitch.config import get_synced_profiles, load_config, save_config, set_profile_synced
 from emu_stitch.syncthing import (
     SyncthingAPI,
     _base_url_from_gui,
@@ -20,6 +21,8 @@ from emu_stitch.syncthing import (
     get_profile_sync_status,
     get_syncthing_credentials,
     remove_paired_device,
+    share_profile_folder,
+    unshare_profile_folder,
 )
 
 # ---------------------------------------------------------------------------
@@ -418,6 +421,7 @@ class TestAutoPairDevice:
         assert ok is False
 
     def test_pairs_new_device_without_auto_accept_by_default(self, fake_st):
+        set_profile_synced("Alice", True)
         fake_st.folders = [
             {"id": "emustitch-alice", "devices": []},
             {"id": "personal-docs", "devices": []},
@@ -433,6 +437,21 @@ class TestAutoPairDevice:
         folders = {f["id"]: f for f in fake_st.folders}
         assert folders["emustitch-alice"]["devices"] == [{"deviceID": "NEWDEV1-AAAAAA-BBBBBBB"}]
         assert folders["personal-docs"]["devices"] == []
+
+    def test_shares_only_opted_in_profiles(self, fake_st):
+        set_profile_synced("alice", True)
+        fake_st.folders = [
+            {"id": "emustitch-alice", "devices": []},
+            {"id": "emustitch-bob", "devices": []},
+        ]
+
+        ok, msg = auto_pair_device("NEWDEV")
+
+        assert ok is True
+        assert "shared 1 save folder" in msg
+        folders = {f["id"]: f for f in fake_st.folders}
+        assert folders["emustitch-alice"]["devices"] == [{"deviceID": "NEWDEV"}]
+        assert folders["emustitch-bob"]["devices"] == []
 
     def test_auto_accept_is_opt_in(self, fake_st):
         ok, _ = auto_pair_device("NEWDEV1-AAAAAA-BBBBBBB", auto_accept=True)
@@ -595,7 +614,7 @@ class TestGetPairedDevicesStatus:
 
 class TestShareProfileFolder:
     def test_new_profile_is_shared_with_devices_of_existing_profiles(self, tmp_path, fake_st):
-        from emu_stitch.syncthing import share_profile_folder
+        set_profile_synced("bob", True)
         fake_st.my_id = "SELF"
         fake_st.folders = [
             {"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}, {"deviceID": "DESK"}]},
@@ -610,7 +629,7 @@ class TestShareProfileFolder:
         assert "shared with 2" in msg
 
     def test_is_idempotent(self, tmp_path, fake_st):
-        from emu_stitch.syncthing import share_profile_folder
+        set_profile_synced("bob", True)
         fake_st.folders = [{"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "HUB"}]}]
         share_profile_folder("bob", str(tmp_path / "bob"))
         before = [f.copy() for f in fake_st.folders]
@@ -622,6 +641,72 @@ class TestShareProfileFolder:
         assert fake_st.folders == before
 
     def test_no_api_key_reports_failure(self, no_api_key):
-        from emu_stitch.syncthing import share_profile_folder
+        set_profile_synced("bob", True)
         ok, msg = share_profile_folder("bob", "/x")
         assert ok is False
+
+    def test_does_not_register_or_reshare_a_profile_that_is_not_opted_in(self, tmp_path, fake_st):
+        # A device removed from bob's folder by hand must not come back.
+        fake_st.folders = [
+            {"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "HUB"}]},
+            {"id": "emustitch-bob", "path": str(tmp_path / "bob"), "devices": []},
+        ]
+
+        ok, msg = share_profile_folder("bob", str(tmp_path / "bob"))
+        ok2, _ = share_profile_folder("carol", str(tmp_path / "carol"))
+
+        assert ok is False and ok2 is False
+        assert "sync bob on" in msg
+        assert [f["id"] for f in fake_st.folders] == ["emustitch-alice", "emustitch-bob"]
+        assert fake_st.folders[1]["devices"] == []
+
+
+class TestUnshareProfileFolder:
+    def test_removes_remote_devices_but_keeps_folder_and_self(self, tmp_path, fake_st):
+        fake_st.my_id = "SELF"
+        fake_st.folders = [{"id": "emustitch-bob", "path": "/b",
+                            "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}, {"deviceID": "DESK"}]}]
+
+        ok, msg = unshare_profile_folder("bob")
+
+        assert ok is True
+        assert "2 device(s)" in msg
+        assert fake_st.folders == [{"id": "emustitch-bob", "path": "/b", "devices": [{"deviceID": "SELF"}]}]
+
+    def test_unregistered_profile_is_a_no_op(self, fake_st):
+        ok, _ = unshare_profile_folder("bob")
+        assert ok is True
+        assert fake_st.folders == []
+
+
+class TestSyncedProfilesMigration:
+    def test_old_sync_flag_keeps_registered_profiles_synced(self, fake_st):
+        save_config({"syncthing_sync_profiles": True, "backup_retention": 5})
+        fake_st.folders = [
+            {"id": "emustitch-alice", "path": "/e/saves_by_user/Alice"},
+            {"id": "emustitch-bob", "path": "/e/saves_by_user/bob/"},
+            {"id": "personal", "path": "/p/docs"},
+        ]
+
+        assert get_synced_profiles() == ["Alice", "bob"]
+        assert load_config() == {"synced_profiles": ["Alice", "bob"], "backup_retention": 5}
+
+    def test_old_sync_flag_is_kept_until_syncthing_is_reachable(self, no_api_key):
+        save_config({"syncthing_sync_profiles": True})
+
+        assert get_synced_profiles() == []
+        assert load_config() == {"syncthing_sync_profiles": True}
+
+    def test_old_flag_false_or_absent_means_nothing_synced(self, fake_st):
+        fake_st.folders = [{"id": "emustitch-alice", "path": "/e/saves_by_user/alice"}]
+        assert get_synced_profiles() == []
+        save_config({"syncthing_sync_profiles": False})
+        assert get_synced_profiles() == []
+
+    def test_opt_in_and_out(self):
+        set_profile_synced("bob", True)
+        set_profile_synced("alice", True)
+        set_profile_synced("bob", True)
+        assert get_synced_profiles() == ["alice", "bob"]
+        set_profile_synced("bob", False)
+        assert get_synced_profiles() == ["alice"]

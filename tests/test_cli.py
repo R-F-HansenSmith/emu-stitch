@@ -638,3 +638,79 @@ def test_reindex_does_not_warn_about_unused_duplicates(tmp_path, monkeypatch, ca
     cli_mod.main()
 
     assert "can't be indexed" not in capsys.readouterr().out
+
+
+class TestSyncCommand:
+    def _run(self, monkeypatch, tmp_path, *argv):
+        monkeypatch.setattr(sys, "argv", ["emu-stitch", "sync", *argv])
+        monkeypatch.setattr(cli_mod, "detect_emulation_dir", lambda: str(tmp_path))
+        monkeypatch.setattr(cli_mod, "list_profiles", lambda emu_dir: [
+            {"name": "alice", "path": "/profiles/alice", "active": True, "steamid3": "1"},
+            {"name": "Bob", "path": "/profiles/Bob", "active": False, "steamid3": None},
+        ])
+        calls = []
+        monkeypatch.setattr(cli_mod, "share_profile_folder",
+                            lambda name, path: calls.append(("share", name, path)) or (True, "shared with 1 paired device(s)"))
+        monkeypatch.setattr(cli_mod, "unshare_profile_folder",
+                            lambda name: calls.append(("unshare", name)) or (True, "Stopped sharing"))
+        cli_mod.main()
+        return calls
+
+    def test_on_opts_in_and_shares_the_profile_folder(self, tmp_path, monkeypatch, capsys):
+        from emu_stitch.config import get_synced_profiles
+        calls = self._run(monkeypatch, tmp_path, "Bob", "on")
+        assert calls == [("share", "Bob", "/profiles/Bob")]
+        assert get_synced_profiles() == ["Bob"]
+        assert "emustitch-bob" in capsys.readouterr().out
+
+    def test_off_opts_out_and_unshares(self, tmp_path, monkeypatch, capsys):
+        from emu_stitch.config import get_synced_profiles, set_profile_synced
+        set_profile_synced("alice", True)
+        set_profile_synced("Bob", True)
+        calls = self._run(monkeypatch, tmp_path, "Bob", "off")
+        assert calls == [("unshare", "Bob")]
+        assert get_synced_profiles() == ["alice"]
+        assert "untouched" in capsys.readouterr().out
+
+    def test_unknown_profile_exits_without_changes(self, tmp_path, monkeypatch, capsys):
+        from emu_stitch.config import is_configured
+        with pytest.raises(SystemExit):
+            self._run(monkeypatch, tmp_path, "carol", "on")
+        assert is_configured() is False
+        assert "Known profiles: alice, Bob" in capsys.readouterr().err
+
+
+def test_cli_audit_marks_synced_profiles(tmp_path, monkeypatch, capsys):
+    from emu_stitch.config import set_profile_synced
+    set_profile_synced("bob", True)
+    monkeypatch.setattr(sys, "argv", ["emu-stitch", "audit"])
+    _mock_audit_deps(monkeypatch, cli_mod, tmp_path, "1", [
+        {"name": "alice", "path": "/profiles/alice", "active": True, "steamid3": "1"},
+        {"name": "bob", "path": "/profiles/bob", "active": False, "steamid3": None},
+    ])
+
+    cli_mod.main()
+
+    lines = capsys.readouterr().out.split("Save Profiles")[1].splitlines()
+    assert "SYNCED" in next(l for l in lines if "NAME" in l)
+    assert "✔" not in next(l for l in lines if "alice" in l)
+    assert "✔" in next(l for l in lines if "bob" in l)
+
+
+def test_cli_setup_opts_in_only_the_current_profile(tmp_path, monkeypatch):
+    from emu_stitch.config import get_synced_profiles
+    monkeypatch.setattr(sys, "argv", ["emu-stitch", "setup", "-y"])
+    monkeypatch.setattr(cli_mod, "detect_emulation_dir", lambda: str(tmp_path / "Emulation"))
+    monkeypatch.setattr(cli_mod, "detect_installed_emulators", lambda: {"ryujinx": False, "cemu": False})
+    monkeypatch.setattr(cli_mod, "check_syncthing_installed", lambda: True)
+    monkeypatch.setattr(cli_mod, "ensure_syncthing_service", lambda enable=False: (True, "running"))
+    monkeypatch.setattr(cli_mod, "run_switch", lambda emu_dir: ("alice", "/path"))
+    monkeypatch.setattr(cli_mod, "setup_systemd_watcher", lambda emu_dir: (True, "watching"))
+    monkeypatch.setattr(cli_mod, "watcher_status", lambda emu_dir: "current")
+    shared = []
+    monkeypatch.setattr(cli_mod, "share_profile_folder", lambda name, path: shared.append(name) or (True, "ok"))
+
+    cli_mod.main()
+
+    assert get_synced_profiles() == ["alice"]
+    assert shared == ["alice"]

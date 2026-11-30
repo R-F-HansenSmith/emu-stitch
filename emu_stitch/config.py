@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import json
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 DEFAULT_BACKUP_RETENTION = 3
 
@@ -57,13 +57,30 @@ def set_backup_retention(count: int) -> None:
     save_config(config)
 
 
-def get_syncthing_sync_profiles() -> bool:
-    """Whether the user opted in (in setup) to syncing save profiles, so
-    `switch` registers and shares new profiles automatically."""
-    return load_config().get("syncthing_sync_profiles") is True
-
-
-def set_syncthing_sync_profiles(enabled: bool) -> None:
+def get_synced_profiles() -> List[str]:
+    """Profiles the user opted in to syncing. `switch` and `pair` only
+    register and share these; new profiles are not synced until opted in."""
     config = load_config()
-    config["syncthing_sync_profiles"] = enabled
+    profiles = config.get("synced_profiles")
+    profiles = profiles if isinstance(profiles, list) else []
+    if config.get("syncthing_sync_profiles") is True:
+        # Upgrade from the old all-or-nothing setting: every profile folder
+        # it already registered stays synced.
+        from .syncthing import registered_profiles
+        registered = registered_profiles()
+        if registered is None:  # Syncthing not reachable yet; retry next time
+            return profiles
+        profiles = sorted(set(profiles) | set(registered))
+        config["synced_profiles"] = profiles
+        del config["syncthing_sync_profiles"]
+        save_config(config)
+    return profiles
+
+
+def set_profile_synced(profile_name: str, synced: bool) -> None:
+    profiles = [p for p in get_synced_profiles() if p != profile_name]
+    if synced:
+        profiles.append(profile_name)
+    config = load_config()
+    config["synced_profiles"] = sorted(profiles)
     save_config(config)

@@ -61,8 +61,16 @@ def write_save(profile_dir, save_id, attr_key, mtime=None):
     return folder
 
 
+def must_plan(profile, ryu):
+    plan = plan_reindex(profile, ryu)
+    assert plan is not None
+    return plan
+
+
 def user_map(ryujinx_dir):
-    entries, _ = load_index(str(ryujinx_dir))
+    loaded = load_index(str(ryujinx_dir))
+    assert loaded is not None
+    entries, _ = loaded
     return {k: value_save_id(v) for k, v in entries if v[0x18] == 1}
 
 
@@ -147,11 +155,13 @@ class TestReindex:
         write_save(profile, 3, key(GAME_B))
         write_save(profile, 6, key(GAME_C))   # synced in, never indexed
 
-        plan = plan_reindex(str(profile), str(ryu))
+        plan = must_plan(str(profile), str(ryu))
         apply_reindex(str(ryu), plan)
 
         assert user_map(ryu) == {key(GAME_A): 2, key(GAME_B): 3, key(GAME_C): 6}
-        entries, last = load_index(str(ryu))
+        loaded = load_index(str(ryu))
+        assert loaded is not None
+        entries, last = loaded
         assert SYSTEM_ENTRY in entries
         assert last == 2  # the counter is ensure_counter's job, not the rebuild's
         assert check_save_index(str(profile), str(ryu))["reusable"] == ["0000000000000003", "0000000000000006"]
@@ -163,7 +173,7 @@ class TestReindex:
         write_index(ryu, [], last_published=0)
         write_save(profile, 1, key(GAME_A))
 
-        apply_reindex(str(ryu), plan_reindex(str(profile), str(ryu)))
+        apply_reindex(str(ryu), must_plan(str(profile), str(ryu)))
 
         base = ryu / INDEX_SAVE
         assert (base / "0" / "imkvdb.arc").read_bytes() == (base / "1" / "imkvdb.arc").read_bytes()
@@ -175,7 +185,7 @@ class TestReindex:
         write_save(profile, 2, key(GAME_B), mtime=1_000_000)
         newer = write_save(profile, 3, key(GAME_B), mtime=2_000_000)
 
-        plan = plan_reindex(str(profile), str(ryu))
+        plan = must_plan(str(profile), str(ryu))
         apply_reindex(str(ryu), plan)
 
         assert user_map(ryu)[key(GAME_B)] == 3
@@ -191,7 +201,7 @@ class TestReindex:
         write_index(ryu, [(bobs_game, 4), (clashing, 1)], last_published=4)
         write_save(profile, 1, key(GAME_A))   # alice's number 1 is a different save
 
-        plan = plan_reindex(str(profile), str(ryu))
+        plan = must_plan(str(profile), str(ryu))
         apply_reindex(str(ryu), plan)
 
         mapping = user_map(ryu)
@@ -204,14 +214,14 @@ class TestReindex:
         write_index(ryu, [(key(GAME_A), 1)], last_published=1)
         write_save(profile, 1, key(GAME_A))
 
-        assert plan_reindex(str(profile), str(ryu)).has_changes is False
+        assert must_plan(str(profile), str(ryu)).has_changes is False
 
     def test_unreadable_extradata_is_left_alone(self, tmp_path):
         ryu, profile = tmp_path / "Ryujinx", tmp_path / "alice"
         write_index(ryu, [], last_published=0)
         (profile / "ryujinx" / "saves" / "0000000000000001").mkdir(parents=True)
 
-        plan = plan_reindex(str(profile), str(ryu))
+        plan = must_plan(str(profile), str(ryu))
 
         assert any("no readable ExtraData" in n for n in plan.notes)
         assert all(v[0x18] != 1 for _, v in plan.entries)
@@ -225,11 +235,11 @@ class TestReindex:
         original = (ryu / INDEX_SAVE / "0" / "imkvdb.arc").read_bytes()
         write_save(profile, 2, key(GAME_A))
 
-        backup = apply_reindex(str(ryu), plan_reindex(str(profile), str(ryu)))
+        backup = apply_reindex(str(ryu), must_plan(str(profile), str(ryu)))
         assert open(os.path.join(backup, "0", "imkvdb.arc"), "rb").read() == original
 
         for _ in range(ryu_mod.INDEX_BACKUPS_KEPT + 3):
-            apply_reindex(str(ryu), plan_reindex(str(profile), str(ryu)))
+            apply_reindex(str(ryu), must_plan(str(profile), str(ryu)))
         backups = [e for e in os.listdir(ryu / INDEX_SAVE.rsplit(os.sep, 1)[0]) if ".reindex-bak-" in e]
         assert len(backups) == ryu_mod.INDEX_BACKUPS_KEPT
 
@@ -288,7 +298,7 @@ class TestEnsureCounter:
         msg = ensure_counter(str(index_dir), str(profile), BASE)
 
         assert counters(index_dir) == [BASE, BASE]
-        assert f"{BASE + 1:016x}" in msg
+        assert msg is not None and f"{BASE + 1:016x}" in msg
 
     def test_restores_a_missing_counter(self, tmp_path):
         """lastPublishedId is never synced, so a profile arriving from another

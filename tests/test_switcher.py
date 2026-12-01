@@ -208,7 +208,7 @@ def test_setup_systemd_watcher_survives_a_hung_systemctl(tmp_path, monkeypatch):
 
     def fake_run(cmd, capture_output=False, text=False, timeout=None):
         captured["timeout"] = timeout
-        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout or 0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 

@@ -5,9 +5,9 @@ Config module for emu-stitch: persistent user preferences stored in
 
 from __future__ import annotations
 
-import os
 import json
 import logging
+import os
 from typing import Any, Dict, List
 
 DEFAULT_BACKUP_RETENTION = 3

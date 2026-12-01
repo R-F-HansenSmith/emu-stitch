@@ -9,7 +9,7 @@ import os
 import shutil
 import struct
 import subprocess
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .backups import merge_tree, migrate_to_backup
 from .ryujinx import (
@@ -182,12 +182,12 @@ def _read_ryujinx_save_title_id(save_dir: str) -> Optional[int]:
     return None
 
 
-def audit_emulator_saves(active_link: str) -> List[Dict[str, str]]:
+def audit_emulator_saves(active_link: str) -> List[Dict[str, Any]]:
     """
     Scans active save profile directory for detected game save data.
     Returns: list of dicts [{ 'emulator': ..., 'name': ..., 'details': ... }]
     """
-    detected_saves: List[Dict[str, str]] = []
+    detected_saves: List[Dict[str, Any]] = []
     if not os.path.exists(active_link):
         return detected_saves
 

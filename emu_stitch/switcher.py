@@ -5,20 +5,29 @@ save symlink repointing, and profile folder isolation.
 
 from __future__ import annotations
 
+import fcntl
+import json
+import logging
 import os
 import re
-import json
-import fcntl
 import shutil
-import logging
 import subprocess
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .backups import migrate_to_backup
-from .detector import detect_emulation_dir, detect_active_steam_user, sanitize_name, steam_root
 from .config import is_profile_synced
+from .detector import (
+    detect_active_steam_user,
+    detect_emulation_dir,
+    sanitize_name,
+    steam_root,
+)
 from .emulators import configure_all_emulators
-from .syncthing import generate_stignore, share_profile_folder, unshare_opted_out_profiles
+from .syncthing import (
+    generate_stignore,
+    share_profile_folder,
+    unshare_opted_out_profiles,
+)
 
 
 def _atomic_write_json(path: str, data: Dict[str, str]) -> None:
@@ -153,7 +162,7 @@ def _run_switch_locked(emu_dir: str, saves_base: str) -> Tuple[str, str]:
     return profile_name, real_target
 
 
-def list_profiles(emu_dir: Optional[str] = None) -> List[Dict[str, object]]:
+def list_profiles(emu_dir: Optional[str] = None) -> List[Dict[str, Any]]:
     """List all known save profiles under saves_by_user, marking which one
     is currently active. Returns: [{ 'name', 'path', 'active', 'steamid3' }, ...]"""
     if not emu_dir:

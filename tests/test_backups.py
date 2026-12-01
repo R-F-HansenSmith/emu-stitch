@@ -5,7 +5,13 @@ import os
 import pytest
 
 import emu_stitch.backups as backups_mod
-from emu_stitch.backups import MERGED_MARKER, count_missing, merge_tree, migrate_to_backup, prune_old_backups
+from emu_stitch.backups import (
+    MERGED_MARKER,
+    count_missing,
+    merge_tree,
+    migrate_to_backup,
+    prune_old_backups,
+)
 
 
 def _make_backup_dir(base_dir, name, suffix, marker_content="data", merged=True):

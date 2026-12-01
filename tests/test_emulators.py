@@ -2,9 +2,6 @@
 
 import os
 import shutil
-
-import pytest
-
 import subprocess
 
 import emu_stitch.emulators as emulators_mod
@@ -198,7 +195,7 @@ def test_is_flatpak_installed_passes_a_timeout_and_survives_a_hang(monkeypatch):
 
     def fake_run(cmd, capture_output, text, timeout=None):
         captured["timeout"] = timeout
-        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout or 0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
@@ -295,8 +292,9 @@ class TestRyujinxIndexRouting:
 
     def _ryujinx(self, tmp_path, monkeypatch, running=False):
         import struct
-        from emu_stitch.ryujinx import new_user_value, serialize_index
+
         import emu_stitch.ryujinx as ryu_mod
+        from emu_stitch.ryujinx import new_user_value, serialize_index
         ryu = tmp_path / "Ryujinx"
         key_a = struct.pack("<Q", 0x0100000000010000).ljust(0x40, b"\x00")
         for slot in ("0", "1"):

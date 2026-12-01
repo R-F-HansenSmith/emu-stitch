@@ -6,18 +6,18 @@ registers profile folders, handles automated pairing, and queries live device st
 
 from __future__ import annotations
 
-import os
-import ssl
 import json
+import logging
+import os
 import shutil
 import socket
+import ssl
+import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.error
-import subprocess
-import logging
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import get_synced_profiles, get_unsynced_profiles, is_profile_synced
 from .emulators import is_flatpak_installed
@@ -164,16 +164,13 @@ class SyncthingAPI:
             self.context.check_hostname = False
             self.context.verify_mode = ssl.CERT_NONE
 
-    def request(self, method: str, path: str, body: Optional[object] = None) -> object:
+    def request(self, method: str, path: str, body: Optional[object] = None) -> Any:
         data = json.dumps(body).encode("utf-8") if body is not None else None
         headers = {"X-API-Key": self.api_key}
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
-        kwargs: Dict[str, object] = {"timeout": TIMEOUT_SECONDS}
-        if self.context is not None:
-            kwargs["context"] = self.context
-        with urllib.request.urlopen(req, **kwargs) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS, context=self.context) as resp:
             raw = resp.read()
         return json.loads(raw.decode("utf-8")) if raw else None
 
@@ -270,6 +267,8 @@ def share_profile_folder(profile_name: str, profile_dir: str) -> Result:
     if not ok:
         return ok, msg
     api = _connect()
+    if api is None:
+        return False, "Syncthing API Key not found in config.xml"
     folder_id = f"{FOLDER_ID_PREFIX}{profile_name.lower()}"
     try:
         folders = api.request("GET", "/rest/config/folders") or []
@@ -491,7 +490,7 @@ def remove_paired_device(remote_device_id: str) -> Result:
         return False, _api_error(e, "unpairing the device")
 
 
-def get_paired_devices_status() -> List[Dict[str, object]]:
+def get_paired_devices_status() -> List[Dict[str, Any]]:
     """
     Returns list of paired devices with their live connection status.
     Returns: list of dicts [{ 'id': ..., 'name': ..., 'connected': True/False, 'address': ... }]
@@ -509,7 +508,7 @@ def get_paired_devices_status() -> List[Dict[str, object]]:
         except Exception:
             pass
 
-        conns: Dict[str, object] = {}
+        conns: Dict[str, Any] = {}
         try:
             conns = (api.request("GET", "/rest/system/connections") or {}).get("connections", {})
         except Exception:

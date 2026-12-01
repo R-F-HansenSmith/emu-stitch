@@ -2,10 +2,7 @@
 
 import subprocess
 
-import pytest
-
 from emu_stitch.fstab import audit_mount_permissions
-
 
 FAKE_MOUNT_OUTPUT = (
     "/dev/sda1 on /mnt/deck type ext4 (rw,relatime)\n"
@@ -68,7 +65,7 @@ def test_audit_mount_permissions_passes_a_timeout_and_survives_a_hang(monkeypatc
 
     def fake_run(cmd, capture_output, text, check, timeout=None):
         captured["timeout"] = timeout
-        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout or 0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 

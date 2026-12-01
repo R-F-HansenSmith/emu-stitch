@@ -232,8 +232,8 @@ def test_cli_audit_device_ids_are_explicitly_labeled_by_name(tmp_path, monkeypat
     assert "Device IDs:" in out
 
     legend = out.split("Device IDs:")[1]
-    alpha_line = next(l for l in legend.splitlines() if "alpha" in l)
-    beta_line = next(l for l in legend.splitlines() if "beta" in l)
+    alpha_line = next(ln for ln in legend.splitlines() if "alpha" in ln)
+    beta_line = next(ln for ln in legend.splitlines() if "beta" in ln)
     assert "AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA" in alpha_line
     assert "BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB" in beta_line
     assert "BBBBBBB" not in alpha_line
@@ -281,13 +281,13 @@ def test_cli_audit_lists_all_profiles_with_per_profile_game_counts(tmp_path, mon
     profiles_section = out.split("Save Profiles")[1].split("Detected System Emulators")[0]
     lines = profiles_section.splitlines()
 
-    alice_row = next(l for l in lines if "alice" in l)
+    alice_row = next(ln for ln in lines if "alice" in ln)
     assert "123" in alice_row  # steamid3
     assert "●" in alice_row  # active marker
     assert "5" in alice_row  # ryujinx count
     assert "1" in alice_row  # cemu count
 
-    bob_row = next(l for l in lines if "bob" in l)
+    bob_row = next(ln for ln in lines if "bob" in ln)
     assert "●" not in bob_row  # not active
     assert "-" in bob_row  # no known steamid3
     assert "2" in bob_row  # ryujinx count
@@ -715,9 +715,9 @@ def test_cli_audit_marks_synced_profiles(tmp_path, monkeypatch, capsys):
     cli_mod.main()
 
     lines = capsys.readouterr().out.split("Save Profiles")[1].splitlines()
-    assert "SYNCED" in next(l for l in lines if "NAME" in l)
-    assert "✔" not in next(l for l in lines if "alice" in l)
-    assert "✔" in next(l for l in lines if "bob" in l)
+    assert "SYNCED" in next(ln for ln in lines if "NAME" in ln)
+    assert "✔" not in next(ln for ln in lines if "alice" in ln)
+    assert "✔" in next(ln for ln in lines if "bob" in ln)
 
 
 def test_cli_audit_flags_opted_out_profiles_still_shared_in_syncthing(tmp_path, monkeypatch, capsys):
@@ -735,9 +735,9 @@ def test_cli_audit_flags_opted_out_profiles_still_shared_in_syncthing(tmp_path, 
     cli_mod.main()
 
     lines = capsys.readouterr().out.split("Save Profiles")[1].splitlines()
-    assert "still shared" in next(l for l in lines if "alice" in l)
-    assert "✔" in next(l for l in lines if "bob" in l)  # case-insensitive match
-    carol = next(l for l in lines if "carol" in l)
+    assert "still shared" in next(ln for ln in lines if "alice" in ln)
+    assert "✔" in next(ln for ln in lines if "bob" in ln)  # case-insensitive match
+    carol = next(ln for ln in lines if "carol" in ln)
     assert "✔" not in carol and "still shared" not in carol
 
 

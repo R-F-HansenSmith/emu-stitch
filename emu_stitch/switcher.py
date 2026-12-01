@@ -56,13 +56,17 @@ def load_user_map(map_file: str) -> Dict[str, str]:
         logging.error(f"Error loading map file: {e}")
         return {}
     if not isinstance(raw, dict):
-        logging.error(f"Ignoring malformed map file (expected a JSON object): {map_file}")
+        logging.error(
+            f"Ignoring malformed map file (expected a JSON object): {map_file}"
+        )
         return {}
     user_map: Dict[str, str] = {}
     for steamid3, name in raw.items():
         clean = sanitize_name(str(name), fallback=f"User_{steamid3}")
         if clean != name:
-            logging.warning(f"Unsafe profile name {name!r} in {map_file}; using {clean!r}")
+            logging.warning(
+                f"Unsafe profile name {name!r} in {map_file}; using {clean!r}"
+            )
         user_map[str(steamid3)] = clean
     return user_map
 
@@ -132,7 +136,9 @@ def _run_switch_locked(emu_dir: str, saves_base: str) -> Tuple[str, str]:
     # os.replace() it into place. This is atomic on POSIX and avoids any
     # window where `active_link` doesn't exist.
     real_target = os.path.abspath(target_profile_dir)
-    real_current = os.path.realpath(active_link) if os.path.islink(active_link) else None
+    real_current = (
+        os.path.realpath(active_link) if os.path.islink(active_link) else None
+    )
 
     if real_current != real_target:
         tmp_link = active_link + f".tmp-{os.getpid()}"
@@ -170,7 +176,9 @@ def list_profiles(emu_dir: Optional[str] = None) -> List[Dict[str, Any]]:
 
     saves_base = os.path.join(emu_dir, "saves_by_user")
     active_link = os.path.join(emu_dir, "saves")
-    active_target = os.path.realpath(active_link) if os.path.islink(active_link) else None
+    active_target = (
+        os.path.realpath(active_link) if os.path.islink(active_link) else None
+    )
 
     if not os.path.isdir(saves_base):
         return []
@@ -186,12 +194,14 @@ def list_profiles(emu_dir: Optional[str] = None) -> List[Dict[str, Any]]:
         profile_dir = os.path.join(saves_base, name)
         if not os.path.isdir(profile_dir):
             continue
-        profiles.append({
-            "name": name,
-            "path": profile_dir,
-            "active": os.path.realpath(profile_dir) == active_target,
-            "steamid3": steamid_by_name.get(name),
-        })
+        profiles.append(
+            {
+                "name": name,
+                "path": profile_dir,
+                "active": os.path.realpath(profile_dir) == active_target,
+                "steamid3": steamid_by_name.get(name),
+            }
+        )
     return profiles
 
 
@@ -253,7 +263,7 @@ def _watcher_units(emu_dir: str) -> Dict[str, str]:
 
 
 def watcher_status(emu_dir: str) -> str:
-    """"missing", "outdated" (installed by an older version or for another
+    """ "missing", "outdated" (installed by an older version or for another
     Emulation directory), or "current"."""
     units = _watcher_units(emu_dir)
     if not all(os.path.exists(p) for p in units):
@@ -273,15 +283,23 @@ def setup_systemd_watcher(emu_dir: str) -> Tuple[bool, str]:
             with open(path, "w") as f:
                 f.write(content)
 
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, timeout=10)
+        subprocess.run(
+            ["systemctl", "--user", "daemon-reload"], capture_output=True, timeout=10
+        )
         res = subprocess.run(
             ["systemctl", "--user", "enable", "--now", "emu-stitch-watcher.path"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         if res.returncode != 0:
             return False, f"systemctl failed: {res.stderr.strip()}"
         # An already-running path unit keeps its old watches until restarted.
-        subprocess.run(["systemctl", "--user", "restart", "emu-stitch-watcher.path"], capture_output=True, timeout=10)
+        subprocess.run(
+            ["systemctl", "--user", "restart", "emu-stitch-watcher.path"],
+            capture_output=True,
+            timeout=10,
+        )
         return True, "watching for Steam account changes and synced Ryujinx saves."
     except Exception as e:
         return False, f"Error configuring systemd watcher: {e}"

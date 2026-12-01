@@ -33,7 +33,9 @@ def test_safe_replace_migrates_real_directory_and_creates_backup(tmp_path):
     assert (backups[0] / "File1.bin").read_bytes() == b"precious save data"
 
 
-def test_safe_replace_prunes_old_backups_beyond_configured_retention(tmp_path, monkeypatch):
+def test_safe_replace_prunes_old_backups_beyond_configured_retention(
+    tmp_path, monkeypatch
+):
     import emu_stitch.config as config_mod
 
     fake_home = tmp_path / "home"
@@ -44,13 +46,17 @@ def test_safe_replace_prunes_old_backups_beyond_configured_retention(tmp_path, m
     link_path = tmp_path / "bis_user_save"
     target_dir = tmp_path / "profile" / "ryujinx" / "saves"
     (tmp_path / "bis_user_save.bak-20260101-000000").mkdir()
-    (tmp_path / "bis_user_save.bak-20260101-000000" / ".emu-stitch-merged").write_text(str(target_dir) + "\n")
+    (tmp_path / "bis_user_save.bak-20260101-000000" / ".emu-stitch-merged").write_text(
+        str(target_dir) + "\n"
+    )
     link_path.mkdir()
     (link_path / "File1.bin").write_bytes(b"precious save data")
 
     _safe_replace_with_symlink(str(link_path), str(target_dir))
 
-    backups = sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("bis_user_save.bak-"))
+    backups = sorted(
+        p.name for p in tmp_path.iterdir() if p.name.startswith("bis_user_save.bak-")
+    )
     assert len(backups) == 1
     assert "bis_user_save.bak-20260101-000000" not in backups
 
@@ -166,7 +172,9 @@ def test_detect_installed_emulators_all_absent(tmp_path, monkeypatch):
     assert result == {"ryujinx": False, "cemu": False}
 
 
-def test_detect_installed_emulators_ryujinx_present_via_config_dir(tmp_path, monkeypatch):
+def test_detect_installed_emulators_ryujinx_present_via_config_dir(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(tmp_path)))
     (tmp_path / ".config" / "Ryujinx").mkdir(parents=True)
     monkeypatch.setattr(shutil, "which", lambda name: None)
@@ -180,7 +188,9 @@ def test_detect_installed_emulators_ryujinx_present_via_config_dir(tmp_path, mon
 
 def test_detect_installed_emulators_cemu_present_via_binary(tmp_path, monkeypatch):
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(tmp_path)))
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/cemu" if name == "cemu" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/cemu" if name == "cemu" else None
+    )
     monkeypatch.setattr(emulators_mod, "is_flatpak_installed", lambda app_id: False)
 
     result = detect_installed_emulators()
@@ -205,6 +215,7 @@ def test_is_flatpak_installed_passes_a_timeout_and_survives_a_hang(monkeypatch):
 
 def _write_ryujinx_extra_data(save_dir, title_id: int) -> None:
     import struct
+
     save_dir.mkdir(parents=True)
     (save_dir / "ExtraData0").write_bytes(struct.pack("<Q", title_id) + b"\x00" * 504)
 
@@ -219,7 +230,7 @@ def test_audit_emulator_saves_counts_unique_ryujinx_titles_not_save_folders(tmp_
     # for a different game: 3 save folders, 2 unique games.
     _write_ryujinx_extra_data(ryu_saves / "0000000000000001", 0x0100000000010000)
     _write_ryujinx_extra_data(ryu_saves / "0000000000000002", 0x0100000000010000)
-    _write_ryujinx_extra_data(ryu_saves / "0000000000000003", 0x01008cf01baac000)
+    _write_ryujinx_extra_data(ryu_saves / "0000000000000003", 0x01008CF01BAAC000)
 
     detected = audit_emulator_saves(str(active_link))
     ryu_entries = [d for d in detected if d["emulator"] == "Ryujinx (Switch)"]
@@ -248,18 +259,36 @@ def test_audit_emulator_saves_only_counts_cemu_game_category_not_system_apps(tmp
     assert cemu_entries[0]["count"] == 1
 
 
-def test_flatpak_ryujinx_is_routed_inside_its_sandbox_not_native_config(tmp_path, monkeypatch):
+def test_flatpak_ryujinx_is_routed_inside_its_sandbox_not_native_config(
+    tmp_path, monkeypatch
+):
     """A Flatpak-only Ryujinx never reads ~/.config/Ryujinx, so routing must
     target its ~/.var/app copy and must not create the native directory."""
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(tmp_path)))
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    monkeypatch.setattr(emulators_mod, "is_flatpak_installed", lambda app_id: app_id == "org.ryujinx.Ryujinx")
+    monkeypatch.setattr(
+        emulators_mod,
+        "is_flatpak_installed",
+        lambda app_id: app_id == "org.ryujinx.Ryujinx",
+    )
     active_link = tmp_path / "Emulation" / "saves"
     active_link.mkdir(parents=True)
 
-    emulators_mod.configure_all_emulators(str(tmp_path / "Emulation"), str(active_link), "alice")
+    emulators_mod.configure_all_emulators(
+        str(tmp_path / "Emulation"), str(active_link), "alice"
+    )
 
-    flatpak_save = tmp_path / ".var" / "app" / "org.ryujinx.Ryujinx" / "config" / "Ryujinx" / "bis" / "user" / "save"
+    flatpak_save = (
+        tmp_path
+        / ".var"
+        / "app"
+        / "org.ryujinx.Ryujinx"
+        / "config"
+        / "Ryujinx"
+        / "bis"
+        / "user"
+        / "save"
+    )
     assert flatpak_save.is_symlink()
     assert not (tmp_path / ".config" / "Ryujinx").exists()
 
@@ -267,24 +296,39 @@ def test_flatpak_ryujinx_is_routed_inside_its_sandbox_not_native_config(tmp_path
 def test_flatpak_cemu_save_path(tmp_path, monkeypatch):
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(tmp_path)))
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    monkeypatch.setattr(emulators_mod, "is_flatpak_installed", lambda app_id: app_id == "info.cemu.Cemu")
+    monkeypatch.setattr(
+        emulators_mod, "is_flatpak_installed", lambda app_id: app_id == "info.cemu.Cemu"
+    )
 
     assert emulators_mod.cemu_save_paths() == [
-        str(tmp_path / ".var" / "app" / "info.cemu.Cemu" / "data" / "Cemu" / "mlc01" / "usr" / "save")
+        str(
+            tmp_path
+            / ".var"
+            / "app"
+            / "info.cemu.Cemu"
+            / "data"
+            / "Cemu"
+            / "mlc01"
+            / "usr"
+            / "save"
+        )
     ]
 
 
 def test_cemu_emudeck_path_only_used_when_roms_wiiu_exists(tmp_path, monkeypatch):
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(tmp_path)))
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/cemu" if name == "cemu" else None)
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/cemu" if name == "cemu" else None
+    )
     monkeypatch.setattr(emulators_mod, "is_flatpak_installed", lambda app_id: False)
     emu_dir = tmp_path / "Emulation"
     emu_dir.mkdir()
 
     assert len(emulators_mod.cemu_save_paths(str(emu_dir))) == 1
     (emu_dir / "roms" / "wiiu").mkdir(parents=True)
-    assert emulators_mod.cemu_save_paths(str(emu_dir))[-1] == str(emu_dir / "roms/wiiu/mlc01/usr/save")
-
+    assert emulators_mod.cemu_save_paths(str(emu_dir))[-1] == str(
+        emu_dir / "roms/wiiu/mlc01/usr/save"
+    )
 
 
 class TestRyujinxIndexRouting:
@@ -295,12 +339,15 @@ class TestRyujinxIndexRouting:
 
         import emu_stitch.ryujinx as ryu_mod
         from emu_stitch.ryujinx import new_user_value, serialize_index
+
         ryu = tmp_path / "Ryujinx"
         key_a = struct.pack("<Q", 0x0100000000010000).ljust(0x40, b"\x00")
         for slot in ("0", "1"):
             d = ryu / "bis" / "system" / "save" / "8000000000000000" / slot
             d.mkdir(parents=True)
-            (d / "imkvdb.arc").write_bytes(serialize_index([(key_a, new_user_value(1))]))
+            (d / "imkvdb.arc").write_bytes(
+                serialize_index([(key_a, new_user_value(1))])
+            )
             (d / "lastPublishedId").write_bytes(struct.pack("<Q", 1))
         monkeypatch.setattr(emulators_mod, "ryujinx_config_dirs", lambda: [str(ryu)])
         monkeypatch.setattr(emulators_mod, "cemu_save_paths", lambda emu_dir=None: [])
@@ -324,43 +371,67 @@ class TestRyujinxIndexRouting:
         emu_dir = tmp_path / "Emulation"
 
         alice = self._activate(emu_dir, "alice")
-        emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
         assert index_link.is_symlink()
         assert os.path.realpath(str(index_link)) == str(alice / "ryujinx" / "saveIndex")
-        assert (alice / "ryujinx" / "saveIndex" / "0" / "imkvdb.arc").read_bytes() == original
+        assert (
+            alice / "ryujinx" / "saveIndex" / "0" / "imkvdb.arc"
+        ).read_bytes() == original
         # Ryujinx's own copy is kept as a backup, never deleted.
-        assert any(p.name.startswith("8000000000000000.bak-") for p in index_link.parent.iterdir())
+        assert any(
+            p.name.startswith("8000000000000000.bak-")
+            for p in index_link.parent.iterdir()
+        )
 
         bob = self._activate(emu_dir, "bob")
-        emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "bob")
+        emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "bob"
+        )
         assert os.path.realpath(str(index_link)) == str(bob / "ryujinx" / "saveIndex")
         # A new profile starts from a copy of the previous index.
-        assert (bob / "ryujinx" / "saveIndex" / "0" / "imkvdb.arc").read_bytes() == original
+        assert (
+            bob / "ryujinx" / "saveIndex" / "0" / "imkvdb.arc"
+        ).read_bytes() == original
 
-        emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "bob")
+        emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "bob"
+        )
         self._activate(emu_dir, "alice")
-        emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
         assert os.path.realpath(str(index_link)) == str(alice / "ryujinx" / "saveIndex")
 
     def test_counter_is_moved_onto_this_machines_range(self, tmp_path, monkeypatch):
         import struct
+
         self._ryujinx(tmp_path, monkeypatch)
         emu_dir = tmp_path / "Emulation"
         alice = self._activate(emu_dir, "alice")
 
-        messages = emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        messages = emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
 
-        counter = (alice / "ryujinx" / "saveIndex" / "0" / "lastPublishedId").read_bytes()
+        counter = (
+            alice / "ryujinx" / "saveIndex" / "0" / "lastPublishedId"
+        ).read_bytes()
         assert struct.unpack("<Q", counter)[0] == 0x1234 << 32
         assert any("numbered from" in m for m in messages)
 
-    def test_nothing_is_routed_before_ryujinx_creates_its_index(self, tmp_path, monkeypatch):
+    def test_nothing_is_routed_before_ryujinx_creates_its_index(
+        self, tmp_path, monkeypatch
+    ):
         ryu = self._ryujinx(tmp_path, monkeypatch)
         shutil.rmtree(ryu / "bis" / "system" / "save" / "8000000000000000")
         emu_dir = tmp_path / "Emulation"
         alice = self._activate(emu_dir, "alice")
 
-        emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
 
         assert not (ryu / "bis" / "system" / "save" / "8000000000000000").exists()
         assert not (alice / "ryujinx" / "saveIndex").exists()
@@ -370,7 +441,9 @@ class TestRyujinxIndexRouting:
         emu_dir = tmp_path / "Emulation"
         self._activate(emu_dir, "alice")
 
-        messages = emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        messages = emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
 
         assert "Ryujinx is running" in messages[0]
         assert not (ryu / "bis" / "system" / "save" / "8000000000000000").is_symlink()
@@ -383,10 +456,14 @@ def test_audit_counts_saves_numbered_in_a_machine_range(tmp_path):
     active_link = tmp_path / "profile"
     ryu_saves = active_link / "ryujinx" / "saves"
     _write_ryujinx_extra_data(ryu_saves / "7a0444bb00000001", 0x0100000000010000)
-    _write_ryujinx_extra_data(ryu_saves / "7a0444bb00000002", 0x01008cf01baac000)
-    _write_ryujinx_extra_data(ryu_saves / "0000000000000003", 0x01008cf01baac000)
+    _write_ryujinx_extra_data(ryu_saves / "7a0444bb00000002", 0x01008CF01BAAC000)
+    _write_ryujinx_extra_data(ryu_saves / "0000000000000003", 0x01008CF01BAAC000)
 
-    ryu = [d for d in audit_emulator_saves(str(active_link)) if d["emulator"] == "Ryujinx (Switch)"]
+    ryu = [
+        d
+        for d in audit_emulator_saves(str(active_link))
+        if d["emulator"] == "Ryujinx (Switch)"
+    ]
 
     assert ryu[0]["count"] == 2
     assert "across 3 save record(s)" in ryu[0]["details"]
@@ -398,7 +475,9 @@ class TestCemuWhileRunning:
         save.mkdir(parents=True)
         (save / "open.sav").write_bytes(b"being written")
         monkeypatch.setattr(emulators_mod, "ryujinx_config_dirs", lambda: [])
-        monkeypatch.setattr(emulators_mod, "cemu_save_paths", lambda emu_dir=None: [str(save)])
+        monkeypatch.setattr(
+            emulators_mod, "cemu_save_paths", lambda emu_dir=None: [str(save)]
+        )
         monkeypatch.setattr(emulators_mod, "cemu_running", lambda: running)
         emu_dir = tmp_path / "Emulation"
         profile = emu_dir / "saves_by_user" / "alice"
@@ -409,7 +488,9 @@ class TestCemuWhileRunning:
     def test_cemu_saves_are_not_touched_while_it_runs(self, tmp_path, monkeypatch):
         save, emu_dir = self._cemu(tmp_path, monkeypatch, running=True)
 
-        messages = emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        messages = emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
 
         assert any("Cemu is running" in m for m in messages)
         assert not save.is_symlink()
@@ -419,8 +500,12 @@ class TestCemuWhileRunning:
     def test_cemu_saves_are_routed_once_it_has_closed(self, tmp_path, monkeypatch):
         save, emu_dir = self._cemu(tmp_path, monkeypatch, running=False)
 
-        messages = emulators_mod.configure_all_emulators(str(emu_dir), str(emu_dir / "saves"), "alice")
+        messages = emulators_mod.configure_all_emulators(
+            str(emu_dir), str(emu_dir / "saves"), "alice"
+        )
 
         assert not any("Cemu is running" in m for m in messages)
         assert save.is_symlink()
-        assert (emu_dir / "saves_by_user" / "alice" / "Cemu" / "saves" / "open.sav").read_bytes() == b"being written"
+        assert (
+            emu_dir / "saves_by_user" / "alice" / "Cemu" / "saves" / "open.sav"
+        ).read_bytes() == b"being written"

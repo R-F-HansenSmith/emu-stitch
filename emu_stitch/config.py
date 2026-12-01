@@ -74,12 +74,17 @@ def get_synced_profiles() -> List[str]:
         # folder it already registered stays synced, except any the user
         # turned off since.
         from .syncthing import registered_profiles
+
         registered = registered_profiles()
-        if registered is None:  # Syncthing not reachable yet; keep the flag, retry next time
+        if (
+            registered is None
+        ):  # Syncthing not reachable yet; keep the flag, retry next time
             return profiles
         opted_out = {p.lower() for p in _names(config, "unsynced_profiles")}
         have = {p.lower() for p in profiles}
-        profiles = sorted(profiles + [p for p in registered if p.lower() not in opted_out | have])
+        profiles = sorted(
+            profiles + [p for p in registered if p.lower() not in opted_out | have]
+        )
         config["synced_profiles"] = profiles
     del config["syncthing_sync_profiles"]
     save_config(config)
@@ -101,7 +106,11 @@ def set_profile_synced(profile_name: str, synced: bool) -> None:
     migration from the old setting can never turn them back on."""
     profiles = [p for p in get_synced_profiles() if p.lower() != profile_name.lower()]
     config = load_config()
-    unsynced = [p for p in _names(config, "unsynced_profiles") if p.lower() != profile_name.lower()]
+    unsynced = [
+        p
+        for p in _names(config, "unsynced_profiles")
+        if p.lower() != profile_name.lower()
+    ]
     (profiles if synced else unsynced).append(profile_name)
     config["synced_profiles"] = sorted(profiles)
     config["unsynced_profiles"] = sorted(unsynced)

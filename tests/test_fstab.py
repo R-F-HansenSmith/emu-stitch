@@ -10,7 +10,9 @@ FAKE_MOUNT_OUTPUT = (
 )
 
 
-def test_audit_mount_permissions_does_not_confuse_similarly_prefixed_mounts(monkeypatch):
+def test_audit_mount_permissions_does_not_confuse_similarly_prefixed_mounts(
+    monkeypatch,
+):
     def fake_run(cmd, capture_output, text, check, timeout=None):
         assert cmd == ["mount"]
         return subprocess.CompletedProcess(cmd, 0, stdout=FAKE_MOUNT_OUTPUT, stderr="")
@@ -32,9 +34,13 @@ def test_audit_mount_permissions_does_not_confuse_similarly_prefixed_mounts(monk
 SINGLE_MOUNT_OUTPUT = "/dev/sda1 on /mnt/dec type ext4 (rw,noexec,relatime)\n"
 
 
-def test_audit_mount_permissions_does_not_match_unrelated_sibling_directory(monkeypatch):
+def test_audit_mount_permissions_does_not_match_unrelated_sibling_directory(
+    monkeypatch,
+):
     def fake_run(cmd, capture_output, text, check, timeout=None):
-        return subprocess.CompletedProcess(cmd, 0, stdout=SINGLE_MOUNT_OUTPUT, stderr="")
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout=SINGLE_MOUNT_OUTPUT, stderr=""
+        )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 

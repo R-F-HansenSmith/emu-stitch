@@ -78,6 +78,7 @@ def test_detect_emulation_dir_prefers_active_external_mount(tmp_path, monkeypatc
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(fake_home)))
 
     import glob as glob_mod
+
     original_glob = glob_mod.glob
 
     def fake_glob(pattern):
@@ -131,7 +132,9 @@ def _patch_steam_paths(monkeypatch, tmp_path, vdf_content):
     return vdf_path, userdata_dir
 
 
-def test_detect_active_steam_user_picks_most_recent_by_flag_and_timestamp(tmp_path, monkeypatch):
+def test_detect_active_steam_user_picks_most_recent_by_flag_and_timestamp(
+    tmp_path, monkeypatch
+):
     _patch_steam_paths(monkeypatch, tmp_path, LOGINUSERS_VDF_TEMPLATE)
 
     steamid3, account_name = detect_active_steam_user()
@@ -165,9 +168,13 @@ def test_sanitize_name_uses_custom_fallback():
     assert sanitize_name("日本語", fallback="User_42") == "User_42"
 
 
-def test_detect_active_steam_user_non_latin_name_gets_unique_fallback(tmp_path, monkeypatch):
+def test_detect_active_steam_user_non_latin_name_gets_unique_fallback(
+    tmp_path, monkeypatch
+):
     """Two users with all-non-Latin names must not both collapse to Default_User."""
-    vdf = LOGINUSERS_VDF_TEMPLATE.replace('"AccountName"\t\t"newuser"\n', "").replace('"NewUser"', '"日本語"')
+    vdf = LOGINUSERS_VDF_TEMPLATE.replace('"AccountName"\t\t"newuser"\n', "").replace(
+        '"NewUser"', '"日本語"'
+    )
     _patch_steam_paths(monkeypatch, tmp_path, vdf)
 
     steamid3, account_name = detect_active_steam_user()
@@ -176,7 +183,16 @@ def test_detect_active_steam_user_non_latin_name_gets_unique_fallback(tmp_path, 
 
 
 def test_detect_active_steam_user_finds_flatpak_steam(tmp_path, monkeypatch):
-    flatpak_config = tmp_path / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam" / "config"
+    flatpak_config = (
+        tmp_path
+        / ".var"
+        / "app"
+        / "com.valvesoftware.Steam"
+        / ".local"
+        / "share"
+        / "Steam"
+        / "config"
+    )
     flatpak_config.mkdir(parents=True)
     (flatpak_config / "loginusers.vdf").write_text(LOGINUSERS_VDF_TEMPLATE)
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(tmp_path)))

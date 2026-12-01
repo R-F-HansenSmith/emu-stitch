@@ -35,7 +35,9 @@ CEMU_FLATPAK = "info.cemu.Cemu"
 def is_flatpak_installed(app_id: str) -> bool:
     """Check if a Flatpak application is installed."""
     try:
-        res = subprocess.run(["flatpak", "info", app_id], capture_output=True, text=True, timeout=5)
+        res = subprocess.run(
+            ["flatpak", "info", app_id], capture_output=True, text=True, timeout=5
+        )
         return res.returncode == 0
     except Exception:
         return False
@@ -59,11 +61,17 @@ def cemu_save_paths(emu_dir: Optional[str] = None) -> List[str]:
     in-tree mlc01."""
     paths = []
     native_data = os.path.expanduser("~/.local/share/Cemu")
-    if (os.path.exists(native_data) or os.path.exists(os.path.expanduser("~/.config/Cemu"))
-            or shutil.which("cemu") or shutil.which("Cemu")):
+    if (
+        os.path.exists(native_data)
+        or os.path.exists(os.path.expanduser("~/.config/Cemu"))
+        or shutil.which("cemu")
+        or shutil.which("Cemu")
+    ):
         paths.append(os.path.join(native_data, "mlc01/usr/save"))
     if is_flatpak_installed(CEMU_FLATPAK):
-        paths.append(os.path.expanduser(f"~/.var/app/{CEMU_FLATPAK}/data/Cemu/mlc01/usr/save"))
+        paths.append(
+            os.path.expanduser(f"~/.var/app/{CEMU_FLATPAK}/data/Cemu/mlc01/usr/save")
+        )
     if paths and emu_dir and os.path.isdir(os.path.join(emu_dir, "roms/wiiu")):
         paths.append(os.path.join(emu_dir, "roms/wiiu/mlc01/usr/save"))
     return paths
@@ -114,7 +122,9 @@ def _safe_replace_with_symlink(link_path: str, target_dir: str) -> None:
     os.symlink(real_target, link_path)
 
 
-def configure_ryujinx_symlinks(active_link: str, ryujinx_dir: Optional[str] = None) -> None:
+def configure_ryujinx_symlinks(
+    active_link: str, ryujinx_dir: Optional[str] = None
+) -> None:
     """Ensure Ryujinx's bis/user/save and saveMeta, and its save index, are
     routed into the active profile."""
     ryujinx_dir = ryujinx_dir or os.path.expanduser("~/.config/Ryujinx")
@@ -199,15 +209,19 @@ def audit_emulator_saves(active_link: str) -> List[Dict[str, Any]]:
     # Save folder numbers can be in any machine's range (see ryujinx.py), so
     # use the same scan as the index code rather than matching a prefix.
     ryu_folders = scan_profile_saves(active_link)
-    title_ids = {struct.unpack_from("<Q", f.key, 0)[0] for f in ryu_folders if f.key is not None}
+    title_ids = {
+        struct.unpack_from("<Q", f.key, 0)[0] for f in ryu_folders if f.key is not None
+    }
     if title_ids:
         count = len(title_ids)
-        detected_saves.append({
-            "emulator": "Ryujinx (Switch)",
-            "name": f"{count} game{'s' if count != 1 else ''} tracked",
-            "details": f"{count} unique title(s) across {len(ryu_folders)} save record(s)",
-            "count": count,
-        })
+        detected_saves.append(
+            {
+                "emulator": "Ryujinx (Switch)",
+                "name": f"{count} game{'s' if count != 1 else ''} tracked",
+                "details": f"{count} unique title(s) across {len(ryu_folders)} save record(s)",
+                "count": count,
+            }
+        )
 
     # 2. Cemu (Wii U)
     # Only the 00050000 (Game) title-ID category is an actual installed
@@ -215,15 +229,21 @@ def audit_emulator_saves(active_link: str) -> List[Dict[str, Any]]:
     # that share the base game's save or aren't games at all.
     cemu_saves = os.path.join(active_link, "Cemu", "saves", CEMU_GAME_CATEGORY)
     if os.path.isdir(cemu_saves):
-        game_ids = [d for d in os.listdir(cemu_saves) if os.path.isdir(os.path.join(cemu_saves, d))]
+        game_ids = [
+            d
+            for d in os.listdir(cemu_saves)
+            if os.path.isdir(os.path.join(cemu_saves, d))
+        ]
         if game_ids:
             count = len(game_ids)
-            detected_saves.append({
-                "emulator": "Cemu (Wii U)",
-                "name": f"{count} game{'s' if count != 1 else ''} tracked",
-                "details": f"{count} title(s) under the Game category",
-                "count": count,
-            })
+            detected_saves.append(
+                {
+                    "emulator": "Cemu (Wii U)",
+                    "name": f"{count} game{'s' if count != 1 else ''} tracked",
+                    "details": f"{count} title(s) under the Game category",
+                    "count": count,
+                }
+            )
 
     # 3. RetroArch / General Save Files (.srm, .sav, .state)
     # NOTE: RetroArch's own config isn't touched. It follows the switch when its
@@ -234,19 +254,25 @@ def audit_emulator_saves(active_link: str) -> List[Dict[str, Any]]:
         rel = os.path.relpath(root, active_link)
         if rel.startswith("ryujinx") or rel.startswith("Cemu"):
             continue
-        save_files = [f for f in files if f.endswith((".srm", ".sav", ".state", ".mcd"))]
+        save_files = [
+            f for f in files if f.endswith((".srm", ".sav", ".state", ".mcd"))
+        ]
         if save_files:
             system_name = os.path.basename(root).upper()
-            detected_saves.append({
-                "emulator": f"RetroArch / Standalone ({system_name})",
-                "name": f"{len(save_files)} save file(s)",
-                "details": f"Folder: {rel}"
-            })
+            detected_saves.append(
+                {
+                    "emulator": f"RetroArch / Standalone ({system_name})",
+                    "name": f"{len(save_files)} save file(s)",
+                    "details": f"Folder: {rel}",
+                }
+            )
 
     return detected_saves
 
 
-def configure_all_emulators(emu_dir: str, active_link: str, profile_name: str) -> List[str]:
+def configure_all_emulators(
+    emu_dir: str, active_link: str, profile_name: str
+) -> List[str]:
     """Run emulator configuration routines ONLY for detected/installed
     emulators. Returns messages worth showing the user."""
     messages: List[str] = []
@@ -257,10 +283,14 @@ def configure_all_emulators(emu_dir: str, active_link: str, profile_name: str) -
             "Ryujinx is running, so its saves were not switched. Close Ryujinx, then run 'emu-stitch switch'."
         )
     else:
-        backup_root = os.path.expanduser("~/.local/state/emu-stitch/ryujinx-index-conflicts")
+        backup_root = os.path.expanduser(
+            "~/.local/state/emu-stitch/ryujinx-index-conflicts"
+        )
         for ryujinx_dir in ryujinx_dirs:
             configure_ryujinx_symlinks(active_link, ryujinx_dir)
-            messages += maintain_profile_index(ryujinx_dir, os.path.realpath(active_link), backup_root)
+            messages += maintain_profile_index(
+                ryujinx_dir, os.path.realpath(active_link), backup_root
+            )
 
     if cemu_save_paths(emu_dir) and cemu_running():
         messages.append(

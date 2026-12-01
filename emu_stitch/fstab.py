@@ -21,10 +21,16 @@ def audit_mount_permissions(emulation_dir: str) -> Tuple[bool, str, str]:
 
     # Skip auditing internal /home paths
     if real_path.startswith(home_path) or real_path.startswith("/home"):
-        return False, "/home", "Internal Storage (/home) - standard execution permissions active."
+        return (
+            False,
+            "/home",
+            "Internal Storage (/home) - standard execution permissions active.",
+        )
 
     try:
-        res = subprocess.run(["mount"], capture_output=True, text=True, check=True, timeout=10)
+        res = subprocess.run(
+            ["mount"], capture_output=True, text=True, check=True, timeout=10
+        )
         mounts = res.stdout.splitlines()
 
         matching_mount = None
@@ -32,7 +38,9 @@ def audit_mount_permissions(emulation_dir: str) -> Tuple[bool, str, str]:
             parts = line.split()
             if len(parts) >= 3:
                 m_point = parts[2]
-                if real_path == m_point or real_path.startswith(m_point.rstrip("/") + "/"):
+                if real_path == m_point or real_path.startswith(
+                    m_point.rstrip("/") + "/"
+                ):
                     if matching_mount is None or len(m_point) > len(matching_mount[0]):
                         matching_mount = (m_point, line)
 
@@ -45,7 +53,11 @@ def audit_mount_permissions(emulation_dir: str) -> Tuple[bool, str, str]:
                     "consider adding 'exec' to the mount options in /etc/fstab."
                 )
                 return True, m_point, advice
-            return False, m_point, f"External mount point '{m_point}' has valid 'exec' permissions."
+            return (
+                False,
+                m_point,
+                f"External mount point '{m_point}' has valid 'exec' permissions.",
+            )
     except Exception as e:
         return False, emulation_dir, f"External mount check skipped: {e}"
 

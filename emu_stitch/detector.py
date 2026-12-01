@@ -44,7 +44,7 @@ def detect_emulation_dir() -> str:
         "/mnt/Emulation",
         "/media/*/*/Emulation",
         "/media/*/Emulation",
-        "/media/Emulation"
+        "/media/Emulation",
     ]
     external_matches = []
     for pattern in sd_patterns:
@@ -82,8 +82,8 @@ def sanitize_name(name: str, fallback: str = "Default_User") -> str:
     """Sanitize account/persona name into a valid, clean folder name.
     Returns `fallback` when nothing usable is left (e.g. a name written
     entirely in non-Latin characters)."""
-    sanitized = re.sub(r'[^a-zA-Z0-9_-]', '_', name)
-    return sanitized.strip('_') or fallback
+    sanitized = re.sub(r"[^a-zA-Z0-9_-]", "_", name)
+    return sanitized.strip("_") or fallback
 
 
 # Native Steam, the legacy ~/.steam symlink, and Flatpak Steam, in that order.
@@ -143,20 +143,30 @@ def detect_active_steam_user() -> Tuple[Optional[str], Optional[str]]:
 
     # 2. Fallback to userdata directory modification time
     if os.path.exists(userdata_dir):
-        dirs = [d for d in glob.glob(os.path.join(userdata_dir, "[0-9]*")) if os.path.isdir(d)]
+        dirs = [
+            d
+            for d in glob.glob(os.path.join(userdata_dir, "[0-9]*"))
+            if os.path.isdir(d)
+        ]
         if dirs:
             latest_dir = max(dirs, key=os.path.getmtime)
             steamid3 = os.path.basename(latest_dir)
             account_name = None
             if os.path.exists(loginusers_vdf):
                 try:
-                    with open(loginusers_vdf, "r", encoding="utf-8", errors="ignore") as f:
+                    with open(
+                        loginusers_vdf, "r", encoding="utf-8", errors="ignore"
+                    ) as f:
                         content = f.read()
                     steamid64 = str(int(steamid3) + 76561197960265728)
-                    match = re.search(r'"' + steamid64 + r'"\s*\{([^}]+)\}', content, re.DOTALL)
+                    match = re.search(
+                        r'"' + steamid64 + r'"\s*\{([^}]+)\}', content, re.DOTALL
+                    )
                     if match:
                         raw_name = extract_account_name(match.group(1))
-                        account_name = sanitize_name(raw_name or "", fallback=f"User_{steamid3}")
+                        account_name = sanitize_name(
+                            raw_name or "", fallback=f"User_{steamid3}"
+                        )
                 except Exception:
                     pass
             if not account_name:

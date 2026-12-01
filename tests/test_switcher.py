@@ -71,7 +71,9 @@ def test_run_switch_persists_user_map(tmp_path, fake_steam_user):
     assert user_map["123"] == "TestUser"
 
 
-def test_user_map_write_does_not_corrupt_existing_file_on_failure(tmp_path, fake_steam_user, monkeypatch):
+def test_user_map_write_does_not_corrupt_existing_file_on_failure(
+    tmp_path, fake_steam_user, monkeypatch
+):
     """If the final rename step fails, the on-disk map must remain the
     last-known-good JSON, never a partial/corrupted write."""
     emu_dir = tmp_path / "Emulation"
@@ -82,7 +84,8 @@ def test_user_map_write_does_not_corrupt_existing_file_on_failure(tmp_path, fake
     map_file.write_text(json.dumps({"999": "OldUser"}, indent=2))
 
     monkeypatch.setattr(
-        switcher_mod.os, "replace",
+        switcher_mod.os,
+        "replace",
         lambda *a, **k: (_ for _ in ()).throw(OSError("simulated failure")),
     )
 
@@ -103,7 +106,9 @@ def test_run_switch_leaves_no_leftover_tmp_symlink(tmp_path, fake_steam_user):
     assert tmp_leftovers == []
 
 
-def test_run_switch_prunes_old_backups_beyond_configured_retention(tmp_path, fake_steam_user, monkeypatch):
+def test_run_switch_prunes_old_backups_beyond_configured_retention(
+    tmp_path, fake_steam_user, monkeypatch
+):
     import emu_stitch.config as config_mod
 
     fake_home = tmp_path / "home"
@@ -124,7 +129,9 @@ def test_run_switch_prunes_old_backups_beyond_configured_retention(tmp_path, fak
 
     run_switch(str(emu_dir))
 
-    backups = sorted(p.name for p in emu_dir.iterdir() if p.name.startswith("saves.bak-"))
+    backups = sorted(
+        p.name for p in emu_dir.iterdir() if p.name.startswith("saves.bak-")
+    )
     assert len(backups) == 2
     assert "saves.bak-20260101-000000" not in backups
     assert "saves.bak-20260102-000000" in backups
@@ -149,7 +156,9 @@ def test_run_switch_migration_leaves_backup_not_deletes(tmp_path, fake_steam_use
     assert (backups[0] / "precious.srm").read_text() == "very important save"
 
 
-def test_run_switch_recognizes_correct_relative_symlink(tmp_path, fake_steam_user, monkeypatch):
+def test_run_switch_recognizes_correct_relative_symlink(
+    tmp_path, fake_steam_user, monkeypatch
+):
     """A relative `saves` symlink must be resolved relative to its own
     directory, not the process CWD, when deciding whether it already points
     at the right profile."""
@@ -175,24 +184,35 @@ def test_run_switch_recognizes_correct_relative_symlink(tmp_path, fake_steam_use
 
 def test_setup_systemd_watcher_creates_unit_files(tmp_path, monkeypatch):
     import subprocess
+
     fake_home = tmp_path / "home"
     fake_home.mkdir()
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(fake_home)))
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, "", ""))
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")
+    )
 
     from emu_stitch.switcher import setup_systemd_watcher
+
     ok, msg = setup_systemd_watcher("/home/deck/Emulation")
 
     assert ok is True
     path_file = fake_home / ".config" / "systemd" / "user" / "emu-stitch-watcher.path"
-    service_file = fake_home / ".config" / "systemd" / "user" / "emu-stitch-watcher.service"
+    service_file = (
+        fake_home / ".config" / "systemd" / "user" / "emu-stitch-watcher.service"
+    )
 
     assert path_file.exists()
     assert service_file.exists()
     assert "loginusers.vdf" in path_file.read_text()
     assert "emu-stitch --dir /home/deck/Emulation switch" in service_file.read_text()
-    assert "PathChanged=/home/deck/Emulation/saves/ryujinx/saves" in path_file.read_text()
-    assert "PathChanged=/home/deck/Emulation/saves/ryujinx/saveIndex/0" in path_file.read_text()
+    assert (
+        "PathChanged=/home/deck/Emulation/saves/ryujinx/saves" in path_file.read_text()
+    )
+    assert (
+        "PathChanged=/home/deck/Emulation/saves/ryujinx/saveIndex/0"
+        in path_file.read_text()
+    )
 
 
 def test_setup_systemd_watcher_survives_a_hung_systemctl(tmp_path, monkeypatch):
@@ -213,6 +233,7 @@ def test_setup_systemd_watcher_survives_a_hung_systemctl(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
 
     from emu_stitch.switcher import setup_systemd_watcher
+
     ok, msg = setup_systemd_watcher("/home/deck/Emulation")
 
     assert ok is False
@@ -220,7 +241,9 @@ def test_setup_systemd_watcher_survives_a_hung_systemctl(tmp_path, monkeypatch):
 
 
 class TestListProfiles:
-    def test_lists_all_profile_directories_and_marks_active_one(self, tmp_path, fake_steam_user):
+    def test_lists_all_profile_directories_and_marks_active_one(
+        self, tmp_path, fake_steam_user
+    ):
         emu_dir = tmp_path / "Emulation"
         emu_dir.mkdir()
 
@@ -229,12 +252,15 @@ class TestListProfiles:
         (saves_base / "bob").mkdir()
 
         from emu_stitch.switcher import list_profiles
+
         profiles = list_profiles(str(emu_dir))
 
         names = {p["name"]: p["active"] for p in profiles}
         assert names == {"TestUser": True, "bob": False}
 
-    def test_includes_steamid3_from_user_map_and_none_when_unmapped(self, tmp_path, fake_steam_user):
+    def test_includes_steamid3_from_user_map_and_none_when_unmapped(
+        self, tmp_path, fake_steam_user
+    ):
         emu_dir = tmp_path / "Emulation"
         emu_dir.mkdir()
 
@@ -243,6 +269,7 @@ class TestListProfiles:
         (saves_base / "bob").mkdir()  # no user_map entry for bob
 
         from emu_stitch.switcher import list_profiles
+
         profiles = list_profiles(str(emu_dir))
 
         steamids = {p["name"]: p["steamid3"] for p in profiles}
@@ -256,6 +283,7 @@ class TestListProfiles:
         (saves_base / "alice").mkdir()
 
         from emu_stitch.switcher import list_profiles
+
         profiles = list_profiles(str(emu_dir))
 
         assert [p["name"] for p in profiles] == ["alice"]
@@ -265,6 +293,7 @@ class TestListProfiles:
         emu_dir.mkdir()
 
         from emu_stitch.switcher import list_profiles
+
         profiles = list_profiles(str(emu_dir))
 
         assert profiles == []
@@ -285,26 +314,42 @@ class TestProfileNameSafety:
 
         assert switcher_mod.load_user_map(str(map_file)) == {}
 
-    def test_traversal_in_user_map_never_escapes_saves_by_user(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(switcher_mod, "detect_active_steam_user", lambda: ("123", "whoever"))
-        monkeypatch.setattr(switcher_mod, "configure_all_emulators", lambda *a, **k: None)
+    def test_traversal_in_user_map_never_escapes_saves_by_user(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(
+            switcher_mod, "detect_active_steam_user", lambda: ("123", "whoever")
+        )
+        monkeypatch.setattr(
+            switcher_mod, "configure_all_emulators", lambda *a, **k: None
+        )
         emu_dir = tmp_path / "Emulation"
         (emu_dir / "saves_by_user").mkdir(parents=True)
-        (emu_dir / "saves_by_user" / "user_map.json").write_text(json.dumps({"123": "../../escaped"}))
+        (emu_dir / "saves_by_user" / "user_map.json").write_text(
+            json.dumps({"123": "../../escaped"})
+        )
 
         _, target = run_switch(str(emu_dir))
 
         assert os.path.dirname(target) == str(emu_dir / "saves_by_user")
 
-    def test_colliding_names_from_different_steam_accounts_get_distinct_profiles(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(switcher_mod, "configure_all_emulators", lambda *a, **k: None)
+    def test_colliding_names_from_different_steam_accounts_get_distinct_profiles(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(
+            switcher_mod, "configure_all_emulators", lambda *a, **k: None
+        )
         emu_dir = tmp_path / "Emulation"
         emu_dir.mkdir()
 
-        monkeypatch.setattr(switcher_mod, "detect_active_steam_user", lambda: ("1", "Alice"))
+        monkeypatch.setattr(
+            switcher_mod, "detect_active_steam_user", lambda: ("1", "Alice")
+        )
         first, _ = run_switch(str(emu_dir))
         # Differs only by case: would share the Syncthing folder ID emustitch-alice.
-        monkeypatch.setattr(switcher_mod, "detect_active_steam_user", lambda: ("2", "alice"))
+        monkeypatch.setattr(
+            switcher_mod, "detect_active_steam_user", lambda: ("2", "alice")
+        )
         second, _ = run_switch(str(emu_dir))
 
         assert first == "Alice"
@@ -313,6 +358,7 @@ class TestProfileNameSafety:
 
 def test_run_switch_holds_an_exclusive_lock(tmp_path, fake_steam_user, monkeypatch):
     import fcntl
+
     locked = []
     monkeypatch.setattr(fcntl, "flock", lambda f, op: locked.append((f.name, op)))
     emu_dir = tmp_path / "Emulation"
@@ -320,40 +366,69 @@ def test_run_switch_holds_an_exclusive_lock(tmp_path, fake_steam_user, monkeypat
 
     run_switch(str(emu_dir))
 
-    assert locked == [(str(emu_dir / "saves_by_user" / ".emu-stitch.lock"), fcntl.LOCK_EX)]
+    assert locked == [
+        (str(emu_dir / "saves_by_user" / ".emu-stitch.lock"), fcntl.LOCK_EX)
+    ]
 
 
-def test_setup_systemd_watcher_uses_installed_binary_and_detected_steam_root(tmp_path, monkeypatch):
+def test_setup_systemd_watcher_uses_installed_binary_and_detected_steam_root(
+    tmp_path, monkeypatch
+):
     import shutil
     import subprocess
+
     fake_home = tmp_path / "home"
     fake_home.mkdir()
     monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(fake_home)))
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, "", ""))
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")
+    )
     monkeypatch.setattr(shutil, "which", lambda name: "/opt/my tools/emu-stitch")
-    flatpak_steam = fake_home / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam"
+    flatpak_steam = (
+        fake_home
+        / ".var"
+        / "app"
+        / "com.valvesoftware.Steam"
+        / ".local"
+        / "share"
+        / "Steam"
+    )
     (flatpak_steam / "config").mkdir(parents=True)
     (flatpak_steam / "config" / "loginusers.vdf").write_text("")
 
     from emu_stitch.switcher import setup_systemd_watcher
+
     setup_systemd_watcher("/home/my games/Emulation")
 
     units = fake_home / ".config" / "systemd" / "user"
-    assert 'ExecStart="/opt/my tools/emu-stitch" --dir "/home/my games/Emulation" switch' in (units / "emu-stitch-watcher.service").read_text()
-    assert f"PathModified={flatpak_steam}/config/loginusers.vdf" in (units / "emu-stitch-watcher.path").read_text()
+    assert (
+        'ExecStart="/opt/my tools/emu-stitch" --dir "/home/my games/Emulation" switch'
+        in (units / "emu-stitch-watcher.service").read_text()
+    )
+    assert (
+        f"PathModified={flatpak_steam}/config/loginusers.vdf"
+        in (units / "emu-stitch-watcher.path").read_text()
+    )
 
 
-@pytest.mark.parametrize("path,expected", [
-    ("/home/deck/.local/bin/emu-stitch", "/home/deck/.local/bin/emu-stitch"),
-    ("/home/my user/bin/emu-stitch", '"/home/my user/bin/emu-stitch"'),
-    ("/100%/emu-stitch", "/100%%/emu-stitch"),
-])
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        ("/home/deck/.local/bin/emu-stitch", "/home/deck/.local/bin/emu-stitch"),
+        ("/home/my user/bin/emu-stitch", '"/home/my user/bin/emu-stitch"'),
+        ("/100%/emu-stitch", "/100%%/emu-stitch"),
+    ],
+)
 def test_quote_exec_arg(path, expected):
     assert switcher_mod.quote_exec_arg(path) == expected
 
 
-def test_run_switch_prints_emulator_messages(tmp_path, fake_steam_user, monkeypatch, capsys):
-    monkeypatch.setattr(switcher_mod, "configure_all_emulators", lambda *a: ["Ryujinx is running, ..."])
+def test_run_switch_prints_emulator_messages(
+    tmp_path, fake_steam_user, monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        switcher_mod, "configure_all_emulators", lambda *a: ["Ryujinx is running, ..."]
+    )
     emu_dir = tmp_path / "Emulation"
     emu_dir.mkdir()
 
@@ -364,7 +439,10 @@ def test_run_switch_prints_emulator_messages(tmp_path, fake_steam_user, monkeypa
 
 def test_watcher_status_detects_missing_outdated_and_current(tmp_path, monkeypatch):
     import subprocess
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, "", ""))
+
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")
+    )
     from emu_stitch.switcher import setup_systemd_watcher, watcher_status
 
     assert watcher_status("/e") == "missing"
@@ -373,14 +451,23 @@ def test_watcher_status_detects_missing_outdated_and_current(tmp_path, monkeypat
     assert watcher_status("/other/Emulation") == "outdated"
 
 
-def test_switch_shares_a_profile_only_when_it_is_opted_in(tmp_path, fake_steam_user, monkeypatch, capsys):
+def test_switch_shares_a_profile_only_when_it_is_opted_in(
+    tmp_path, fake_steam_user, monkeypatch, capsys
+):
     calls = []
-    monkeypatch.setattr(switcher_mod, "share_profile_folder",
-                        lambda name, path: calls.append(name) or (True, f"Successfully auto-registered Syncthing folder for '{name}'"))
+    monkeypatch.setattr(
+        switcher_mod,
+        "share_profile_folder",
+        lambda name, path: (
+            calls.append(name)
+            or (True, f"Successfully auto-registered Syncthing folder for '{name}'")
+        ),
+    )
     emu_dir = tmp_path / "Emulation"
     emu_dir.mkdir()
 
     from emu_stitch.config import set_profile_synced
+
     set_profile_synced("SomeoneElse", True)
     run_switch(str(emu_dir))
     assert calls == []  # new profiles are not synced by default
@@ -391,9 +478,14 @@ def test_switch_shares_a_profile_only_when_it_is_opted_in(tmp_path, fake_steam_u
     assert "Syncthing: Successfully auto-registered" in capsys.readouterr().out
 
 
-def test_switch_retries_unsharing_opted_out_profiles(tmp_path, fake_steam_user, monkeypatch, capsys):
-    monkeypatch.setattr(switcher_mod, "unshare_opted_out_profiles",
-                        lambda: ["Stopped sharing 'emustitch-bob' with 1 device(s)"])
+def test_switch_retries_unsharing_opted_out_profiles(
+    tmp_path, fake_steam_user, monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        switcher_mod,
+        "unshare_opted_out_profiles",
+        lambda: ["Stopped sharing 'emustitch-bob' with 1 device(s)"],
+    )
     emu_dir = tmp_path / "Emulation"
     emu_dir.mkdir()
 
@@ -412,7 +504,9 @@ def test_new_profile_gets_retroarch_skeleton(tmp_path, fake_steam_user):
     assert os.path.isdir(os.path.join(real_target, "retroarch", "states"))
 
 
-def test_retroarch_skeleton_leaves_existing_content_untouched(tmp_path, fake_steam_user):
+def test_retroarch_skeleton_leaves_existing_content_untouched(
+    tmp_path, fake_steam_user
+):
     emu_dir = tmp_path / "Emulation"
     saves_dir = emu_dir / "saves"
     (saves_dir / "retroarch" / "saves").mkdir(parents=True)

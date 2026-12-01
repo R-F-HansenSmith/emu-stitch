@@ -157,11 +157,15 @@ def prune_old_backups(link_path: str, retention: int) -> None:
     excess = siblings[:-retention] if len(siblings) > retention else []
     for name in excess:
         full_path = os.path.join(parent, name)
-        if os.path.islink(full_path) or not os.path.isfile(os.path.join(full_path, MERGED_MARKER)):
+        if os.path.islink(full_path) or not os.path.isfile(
+            os.path.join(full_path, MERGED_MARKER)
+        ):
             logging.debug(f"Keeping unmerged backup {full_path}")
             continue
         if not _still_fully_merged(full_path):
-            logging.debug(f"Keeping backup {full_path}: its profile copy has changed or can't be checked")
+            logging.debug(
+                f"Keeping backup {full_path}: its profile copy has changed or can't be checked"
+            )
             continue
         try:
             shutil.rmtree(full_path)

@@ -29,11 +29,18 @@ def _make_backup_dir(base_dir, name, suffix, marker_content="data", merged=True)
 
 
 def _profile_of(backup_dir):
-    return backup_dir.parent.parent / (backup_dir.parent.name + "-profile-" + backup_dir.name.replace(".bak-", "-"))
+    return backup_dir.parent.parent / (
+        backup_dir.parent.name + "-profile-" + backup_dir.name.replace(".bak-", "-")
+    )
 
 
 def test_keeps_only_the_n_most_recent_backups(tmp_path):
-    for suffix in ["20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"]:
+    for suffix in [
+        "20260101-000000",
+        "20260102-000000",
+        "20260103-000000",
+        "20260104-000000",
+    ]:
         _make_backup_dir(tmp_path, "saves", suffix)
 
     prune_old_backups(str(tmp_path / "saves"), retention=2)
@@ -244,7 +251,9 @@ class TestMigrateToBackup:
         recorded = open(os.path.join(backup, MERGED_MARKER)).read().strip()
         assert recorded == os.path.realpath(str(alice / "Cemu"))
 
-    def test_clean_backup_is_pruned_later_only_while_profile_still_matches(self, tmp_path):
+    def test_clean_backup_is_pruned_later_only_while_profile_still_matches(
+        self, tmp_path
+    ):
         profile = tmp_path / "profile"
         path = tmp_path / "saves"
         path.mkdir()
@@ -261,7 +270,9 @@ class TestMigrateToBackup:
         migrate_to_backup(str(path), str(profile))
         assert not os.path.exists(first)
 
-    def test_conflicting_merge_leaves_backup_unmarked_and_it_survives_pruning(self, tmp_path):
+    def test_conflicting_merge_leaves_backup_unmarked_and_it_survives_pruning(
+        self, tmp_path
+    ):
         profile = tmp_path / "profile"
         profile.mkdir()
         (profile / "a.sav").write_bytes(b"profile version")
@@ -277,7 +288,10 @@ class TestMigrateToBackup:
             migrate_to_backup(str(path), str(profile))
 
         assert not os.path.exists(os.path.join(conflicted_backup, MERGED_MARKER))
-        assert open(os.path.join(conflicted_backup, "a.sav"), "rb").read() == b"only copy of this version"
+        assert (
+            open(os.path.join(conflicted_backup, "a.sav"), "rb").read()
+            == b"only copy of this version"
+        )
 
     def test_same_second_backups_do_not_collide(self, tmp_path, monkeypatch):
         monkeypatch.setattr(backups_mod, "get_backup_retention", lambda: 0)

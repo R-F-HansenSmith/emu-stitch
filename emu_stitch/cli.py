@@ -3,36 +3,32 @@ CLI entry point for emu-stitch: Command-line interface, terminal visualization,
 state-aware setup wizard, smart emulator auditing, device pairing, and system health checks.
 """
 
+import argparse
+import logging
 import os
 import re
 import sys
-import logging
-import argparse
 
 from rich import box
 from rich.console import Console
 from rich.markup import escape as esc
 from rich.table import Table
 
+from . import __version__
 from .config import (
     DEFAULT_BACKUP_RETENTION,
+    get_synced_profiles,
     is_configured,
     set_backup_retention,
-    get_synced_profiles,
     set_profile_synced,
 )
-from . import __version__
-from .detector import detect_emulation_dir, detect_active_steam_user
-from .switcher import (
-    run_switch,
-    setup_systemd_watcher,
-    watcher_status,
-    list_profiles,
-    emu_stitch_executable,
-    quote_exec_arg,
+from .detector import detect_active_steam_user, detect_emulation_dir
+from .emulators import (
+    audit_emulator_saves,
+    detect_installed_emulators,
+    ryujinx_config_dirs,
 )
 from .fstab import audit_mount_permissions
-from .emulators import audit_emulator_saves, detect_installed_emulators, ryujinx_config_dirs
 from .ryujinx import (
     INDEX_SAVE,
     PROFILE_INDEX,
@@ -44,19 +40,27 @@ from .ryujinx import (
     plan_reindex,
     ryujinx_running,
 )
+from .switcher import (
+    emu_stitch_executable,
+    list_profiles,
+    quote_exec_arg,
+    run_switch,
+    setup_systemd_watcher,
+    watcher_status,
+)
 from .syncthing import (
+    FOLDER_ID_PREFIX,
+    auto_pair_device,
     check_syncthing_installed,
     ensure_syncthing_service,
+    get_paired_devices_status,
+    get_profile_sync_status,
     get_syncthing_credentials,
+    remove_paired_device,
     share_profile_folder,
     shared_folder_ids,
     unshare_opted_out_profiles,
     unshare_profile_folder,
-    auto_pair_device,
-    remove_paired_device,
-    get_paired_devices_status,
-    get_profile_sync_status,
-    FOLDER_ID_PREFIX,
 )
 
 console = Console()
@@ -260,7 +264,7 @@ def cmd_setup(args):
     # --- Apply changes ---
     cprint("")
 
-    if not backup_config_done:
+    if backup_retention is not None:
         set_backup_retention(backup_retention)
         print_success(f"Backup retention set to: {backup_retention} (0 = keep forever)")
 

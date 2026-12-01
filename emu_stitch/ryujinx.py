@@ -31,13 +31,13 @@ Value (0x40):    u64 save ID | u64 size | u64 reserved | u8 space ID | u8 state 
 
 from __future__ import annotations
 
+import datetime
+import hashlib
 import os
 import re
-import socket
 import shutil
+import socket
 import struct
-import hashlib
-import datetime
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 

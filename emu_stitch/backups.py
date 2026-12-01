@@ -15,11 +15,11 @@ destination) are kept forever, regardless of the retention setting.
 
 from __future__ import annotations
 
-import os
-import shutil
+import datetime
 import filecmp
 import logging
-import datetime
+import os
+import shutil
 
 from .config import get_backup_retention
 

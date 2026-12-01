@@ -5,10 +5,10 @@ Detector module for emu-stitch: Dynamically scans common internal and external
 
 from __future__ import annotations
 
-import os
 import glob
-import re
 import logging
+import os
+import re
 from typing import Optional, Tuple
 
 

@@ -3,13 +3,21 @@
 import json
 import os
 import subprocess
-from io import BytesIO
+from email.message import Message
+from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 import emu_stitch.syncthing as st_mod
-from emu_stitch.config import get_synced_profiles, is_profile_synced, load_config, save_config, set_profile_synced
+from emu_stitch.config import (
+    get_synced_profiles,
+    is_profile_synced,
+    load_config,
+    save_config,
+    set_profile_synced,
+)
 from emu_stitch.syncthing import (
     SyncthingAPI,
     _base_url_from_gui,
@@ -44,7 +52,7 @@ CONFIG_XML_TEMPLATE = """\
 """
 
 
-def _write_config_xml(tmp_path: "pytest.TempPathFactory", content: str = CONFIG_XML_TEMPLATE) -> str:
+def _write_config_xml(tmp_path: Path, content: str = CONFIG_XML_TEMPLATE) -> str:
     config_dir = tmp_path / ".local" / "state" / "syncthing"
     config_dir.mkdir(parents=True)
     config_file = config_dir / "config.xml"
@@ -63,8 +71,8 @@ class FakeSyncthing:
     method and path so tests assert on resulting state, not call order."""
 
     def __init__(self, folders=None, devices=None, my_id="SELF-ID", connections=None, db_status=None):
-        self.folders = folders or []
-        self.devices = devices or []
+        self.folders: list[dict[str, Any]] = folders or []
+        self.devices: list[dict[str, Any]] = devices or []
         self.my_id = my_id
         self.connections = connections or {}
         self.db_status = db_status or {}
@@ -101,6 +109,7 @@ class FakeSyncthing:
                         items.remove(existing)
                     items.append(body)
                 elif method == "PATCH":
+                    assert existing is not None
                     existing.update(body)
                 elif method == "DELETE":
                     items.remove(existing)
@@ -218,7 +227,7 @@ class TestGenerateStignore:
 
         lines = open(os.path.join(profile_dir, ".stignore")).read().splitlines()
         assert "/ryujinx/saveIndex/*/lastPublishedId" in lines
-        assert not any("lastPublishedId" in l and l.startswith("(?d)") for l in lines)
+        assert not any("lastPublishedId" in ln and ln.startswith("(?d)") for ln in lines)
 
     def test_keeps_user_lines_and_is_idempotent(self, tmp_path):
         profile_dir = str(tmp_path / "alice")
@@ -307,7 +316,7 @@ class TestEnsureSyncthing:
 
         def fake_run(cmd, capture_output=False, text=False, timeout=None):
             captured["timeout"] = timeout
-            raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout)
+            raise subprocess.TimeoutExpired(cmd=cmd, timeout=timeout or 0)
 
         monkeypatch.setattr(subprocess, "run", fake_run)
 
@@ -489,7 +498,7 @@ class TestAutoAddSyncthingFolder:
     def test_reports_http_errors_distinctly(self, monkeypatch):
         import urllib.error
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
-        err = urllib.error.HTTPError("http://x", 403, "Forbidden", {}, None)
+        err = urllib.error.HTTPError("http://x", 403, "Forbidden", Message(), None)
 
         with patch("urllib.request.urlopen", side_effect=err):
             ok, msg = auto_add_syncthing_folder("alice", "/some/path")
@@ -595,7 +604,7 @@ class TestRemovePairedDevice:
         assert ok is True
         assert [d["deviceID"] for d in fake_st.devices] == ["REMOTE2-BBBBBBB"]
         for folder in fake_st.folders:
-            assert "REMOTE1-AAAAAAA" not in [d["deviceID"] for d in folder["devices"]]
+            assert "REMOTE1-AAAAAAA" not in [d["deviceID"] for d in folder["devices"]]  # ty: ignore[invalid-argument-type]
 
     def test_returns_false_on_api_error(self, monkeypatch):
         import urllib.error
@@ -713,7 +722,7 @@ class TestShareProfileFolder:
 
         assert ok is True
         bob = next(f for f in fake_st.folders if f["id"] == "emustitch-bob")
-        assert sorted(d["deviceID"] for d in bob["devices"]) == ["DESK", "HUB"]
+        assert sorted(d["deviceID"] for d in bob["devices"]) == ["DESK", "HUB"]  # ty: ignore[invalid-argument-type]
         assert "shared with 2" in msg
 
     def test_is_idempotent(self, tmp_path, fake_st):

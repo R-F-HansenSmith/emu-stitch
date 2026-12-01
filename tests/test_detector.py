@@ -3,13 +3,11 @@
 import os
 import textwrap
 
-import pytest
-
 from emu_stitch.detector import (
-    sanitize_name,
-    extract_account_name,
-    detect_emulation_dir,
     detect_active_steam_user,
+    detect_emulation_dir,
+    extract_account_name,
+    sanitize_name,
 )
 
 

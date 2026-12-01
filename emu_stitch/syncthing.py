@@ -45,7 +45,9 @@ SYNCTHINGY_CONFIG_XML = [
 
 def check_syncthing_installed() -> bool:
     """Check if syncthing is in PATH or the SyncThingy Flatpak is installed."""
-    return shutil.which("syncthing") is not None or is_flatpak_installed(SYNCTHINGY_FLATPAK)
+    return shutil.which("syncthing") is not None or is_flatpak_installed(
+        SYNCTHINGY_FLATPAK
+    )
 
 
 def _syncthingy_managed() -> bool:
@@ -57,7 +59,9 @@ def _syncthingy_managed() -> bool:
     try:
         res = subprocess.run(
             ["systemctl", "--user", "is-active", "syncthing.service"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         return res.returncode != 0
     except Exception:
@@ -70,21 +74,31 @@ def ensure_syncthing_service(enable: bool = False) -> Result:
     If enable=True, explicitly enables and starts the service.
     """
     if not check_syncthing_installed():
-        return False, "Syncthing not found (neither in PATH nor the SyncThingy Flatpak)."
+        return (
+            False,
+            "Syncthing not found (neither in PATH nor the SyncThingy Flatpak).",
+        )
     # Never offer to start a native service that would compete with
     # SyncThingy's Syncthing for the same ports.
     if _syncthingy_managed():
-        return True, ("managed by SyncThingy (Flatpak), not a systemd service; skipping the "
-                      "service step. Keep SyncThingy running (it can start itself on login).")
+        return True, (
+            "managed by SyncThingy (Flatpak), not a systemd service; skipping the "
+            "service step. Keep SyncThingy running (it can start itself on login)."
+        )
 
     if enable:
         try:
             res = subprocess.run(
                 ["systemctl", "--user", "enable", "--now", "syncthing.service"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             if res.returncode != 0:
-                return False, f"systemctl failed (exit {res.returncode}): {res.stderr.strip()}"
+                return (
+                    False,
+                    f"systemctl failed (exit {res.returncode}): {res.stderr.strip()}",
+                )
             return True, "Syncthing systemd user service enabled and running."
         except Exception as e:
             return False, f"Error enabling syncthing service: {e}"
@@ -93,7 +107,9 @@ def ensure_syncthing_service(enable: bool = False) -> Result:
     try:
         res = subprocess.run(
             ["systemctl", "--user", "is-active", "syncthing.service"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
     except Exception as e:
         return False, f"Error checking syncthing service status: {e}"
@@ -157,7 +173,11 @@ class SyncthingAPI:
         self.base_url = base_url.rstrip("/")
         parsed = urllib.parse.urlsplit(self.base_url)
         self.context: Optional[ssl.SSLContext] = None
-        if parsed.scheme == "https" and parsed.hostname in ("127.0.0.1", "::1", "localhost"):
+        if parsed.scheme == "https" and parsed.hostname in (
+            "127.0.0.1",
+            "::1",
+            "localhost",
+        ):
             # Syncthing's GUI uses a self-signed certificate. Skipping
             # verification is only acceptable for a loopback connection.
             self.context = ssl.create_default_context()
@@ -169,8 +189,12 @@ class SyncthingAPI:
         headers = {"X-API-Key": self.api_key}
         if data is not None:
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS, context=self.context) as resp:
+        req = urllib.request.Request(
+            self.base_url + path, data=data, headers=headers, method=method
+        )
+        with urllib.request.urlopen(
+            req, timeout=TIMEOUT_SECONDS, context=self.context
+        ) as resp:
             raw = resp.read()
         return json.loads(raw.decode("utf-8")) if raw else None
 
@@ -239,17 +263,24 @@ def auto_add_syncthing_folder(profile_name: str, profile_dir: str) -> Result:
                 "correct, update the folder path in the Syncthing web UI."
             )
 
-        api.request("PUT", f"/rest/config/folders/{_q(folder_id)}", {
-            "id": folder_id,
-            "label": f"Emulator Saves - {profile_name}",
-            "filesystemType": "basic",
-            "path": abs_profile_dir,
-            "type": "sendreceive",
-            "rescanIntervalS": 3600,
-            "fsWatcherEnabled": True,
-            "fsWatcherDelayS": 10,
-        })
-        return True, f"Successfully auto-registered Syncthing folder for '{profile_name}'"
+        api.request(
+            "PUT",
+            f"/rest/config/folders/{_q(folder_id)}",
+            {
+                "id": folder_id,
+                "label": f"Emulator Saves - {profile_name}",
+                "filesystemType": "basic",
+                "path": abs_profile_dir,
+                "type": "sendreceive",
+                "rescanIntervalS": 3600,
+                "fsWatcherEnabled": True,
+                "fsWatcherDelayS": 10,
+            },
+        )
+        return (
+            True,
+            f"Successfully auto-registered Syncthing folder for '{profile_name}'",
+        )
     except Exception as e:
         return False, _api_error(e, "registering the folder")
 
@@ -262,7 +293,10 @@ def share_profile_folder(profile_name: str, profile_dir: str) -> Result:
     profiles the user opted in to syncing.
     """
     if not is_profile_synced(profile_name):
-        return False, f"Profile '{profile_name}' is not synced (run 'emu-stitch sync {profile_name} on')"
+        return (
+            False,
+            f"Profile '{profile_name}' is not synced (run 'emu-stitch sync {profile_name} on')",
+        )
     ok, msg = auto_add_syncthing_folder(profile_name, profile_dir)
     if not ok:
         return ok, msg
@@ -275,15 +309,23 @@ def share_profile_folder(profile_name: str, profile_dir: str) -> Result:
         me = (api.request("GET", "/rest/system/status") or {}).get("myID")
         peers = {
             d["deviceID"]
-            for f in folders if f.get("id", "").startswith(FOLDER_ID_PREFIX) and f.get("id") != folder_id
-            for d in f.get("devices", []) if d.get("deviceID") and d.get("deviceID") != me
+            for f in folders
+            if f.get("id", "").startswith(FOLDER_ID_PREFIX) and f.get("id") != folder_id
+            for d in f.get("devices", [])
+            if d.get("deviceID") and d.get("deviceID") != me
         }
         folder = next(f for f in folders if f.get("id") == folder_id)
         current = {d.get("deviceID") for d in folder.get("devices", [])}
         missing = sorted(peers - current)
         if missing:
-            api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}",
-                        {"devices": folder.get("devices", []) + [{"deviceID": d} for d in missing]})
+            api.request(
+                "PATCH",
+                f"/rest/config/folders/{_q(folder_id)}",
+                {
+                    "devices": folder.get("devices", [])
+                    + [{"deviceID": d} for d in missing]
+                },
+            )
             return True, f"{msg}; shared with {len(missing)} paired device(s)"
         return True, msg
     except Exception as e:
@@ -313,10 +355,19 @@ def unshare_profile_folder(profile_name: str) -> Result:
         # only thing Syncthing checks first. Done before removing the device.
         for dev in api.request("GET", "/rest/config/devices") or []:
             ignored = dev.get("ignoredFolders") or []
-            if (dev.get("deviceID") in removed and dev.get("autoAcceptFolders")
-                    and not any(i.get("id") == folder_id for i in ignored)):
-                api.request("PATCH", f"/rest/config/devices/{_q(dev['deviceID'])}", {
-                    "ignoredFolders": ignored + [{"id": folder_id, "label": folder.get("label", "")}]})
+            if (
+                dev.get("deviceID") in removed
+                and dev.get("autoAcceptFolders")
+                and not any(i.get("id") == folder_id for i in ignored)
+            ):
+                api.request(
+                    "PATCH",
+                    f"/rest/config/devices/{_q(dev['deviceID'])}",
+                    {
+                        "ignoredFolders": ignored
+                        + [{"id": folder_id, "label": folder.get("label", "")}]
+                    },
+                )
         api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}", {"devices": kept})
         return True, f"Stopped sharing '{folder_id}' with {len(removed)} device(s)"
     except Exception as e:
@@ -353,7 +404,8 @@ def shared_folder_ids() -> Optional[Set[str]]:
         logging.error(_api_error(e, "listing folders"))
         return None
     return {
-        f["id"] for f in folders
+        f["id"]
+        for f in folders
         if f.get("id", "").startswith(FOLDER_ID_PREFIX)
         and any(d.get("deviceID") != me for d in f.get("devices", []))
     }
@@ -375,7 +427,7 @@ def registered_profiles() -> Optional[List[str]]:
         return None
     names = []
     for f in folders:
-        name = f.get("id", "")[len(FOLDER_ID_PREFIX):]
+        name = f.get("id", "")[len(FOLDER_ID_PREFIX) :]
         if f.get("id", "").startswith(FOLDER_ID_PREFIX) and name:
             base = os.path.basename(os.path.normpath(f.get("path", "")))
             names.append(base if base.lower() == name else name)
@@ -395,7 +447,11 @@ def get_profile_sync_status(profile_dir: str) -> Tuple[str, str]:
     try:
         folders = api.request("GET", "/rest/config/folders") or []
         matching_folder_id = next(
-            (f.get("id") for f in folders if os.path.abspath(f.get("path", "")) == abs_profile_dir),
+            (
+                f.get("id")
+                for f in folders
+                if os.path.abspath(f.get("path", "")) == abs_profile_dir
+            ),
             None,
         )
         if not matching_folder_id:
@@ -408,13 +464,21 @@ def get_profile_sync_status(profile_dir: str) -> Tuple[str, str]:
         global_bytes = st.get("globalBytes", 0)
         in_sync_files = st.get("inSyncFiles", 0)
 
-        mb_str = f"{global_bytes / (1024*1024):.1f} MB"
+        mb_str = f"{global_bytes / (1024 * 1024):.1f} MB"
 
         if need_bytes == 0 and state in ("idle", "sync-waiting"):
-            return "100% IN SYNC", f"All files synced ({mb_str} across {in_sync_files} files)"
+            return (
+                "100% IN SYNC",
+                f"All files synced ({mb_str} across {in_sync_files} files)",
+            )
         elif need_bytes > 0:
-            pct = 100 - int((need_bytes / global_bytes) * 100) if global_bytes > 0 else 0
-            return "SYNCING", f"Syncing in progress ({pct}% synced, {need_bytes / 1024:.1f} KB remaining)"
+            pct = (
+                100 - int((need_bytes / global_bytes) * 100) if global_bytes > 0 else 0
+            )
+            return (
+                "SYNCING",
+                f"Syncing in progress ({pct}% synced, {need_bytes / 1024:.1f} KB remaining)",
+            )
         else:
             return state.upper(), f"State: {state} ({mb_str})"
 
@@ -437,12 +501,16 @@ def auto_pair_device(remote_device_id: str, auto_accept: bool = False) -> Result
     try:
         devices = api.request("GET", "/rest/config/devices") or []
         if not any(d.get("deviceID") == remote_device_id for d in devices):
-            api.request("PUT", dev_path, {
-                "deviceID": remote_device_id,
-                "name": f"Device-{remote_device_id[:7]}",
-                "addresses": ["dynamic"],
-                "autoAcceptFolders": auto_accept,
-            })
+            api.request(
+                "PUT",
+                dev_path,
+                {
+                    "deviceID": remote_device_id,
+                    "name": f"Device-{remote_device_id[:7]}",
+                    "addresses": ["dynamic"],
+                    "autoAcceptFolders": auto_accept,
+                },
+            )
         elif auto_accept:
             api.request("PATCH", dev_path, {"autoAcceptFolders": True})
 
@@ -454,11 +522,17 @@ def auto_pair_device(remote_device_id: str, auto_accept: bool = False) -> Result
                 continue
             f_devices = folder.get("devices", [])
             if not any(d.get("deviceID") == remote_device_id for d in f_devices):
-                api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}",
-                            {"devices": f_devices + [{"deviceID": remote_device_id}]})
+                api.request(
+                    "PATCH",
+                    f"/rest/config/folders/{_q(folder_id)}",
+                    {"devices": f_devices + [{"deviceID": remote_device_id}]},
+                )
             shared += 1
 
-        return True, f"Successfully paired remote device '{remote_device_id[:7]}...' and shared {shared} save folder(s)."
+        return (
+            True,
+            f"Successfully paired remote device '{remote_device_id[:7]}...' and shared {shared} save folder(s).",
+        )
     except Exception as e:
         return False, _api_error(e, "pairing the device")
 
@@ -480,12 +554,26 @@ def remove_paired_device(remote_device_id: str) -> Result:
         for folder in api.request("GET", "/rest/config/folders") or []:
             folder_id = folder.get("id", "")
             f_devices = folder.get("devices", [])
-            if folder_id.startswith(FOLDER_ID_PREFIX) and any(d.get("deviceID") == remote_device_id for d in f_devices):
-                api.request("PATCH", f"/rest/config/folders/{_q(folder_id)}",
-                            {"devices": [d for d in f_devices if d.get("deviceID") != remote_device_id]})
+            if folder_id.startswith(FOLDER_ID_PREFIX) and any(
+                d.get("deviceID") == remote_device_id for d in f_devices
+            ):
+                api.request(
+                    "PATCH",
+                    f"/rest/config/folders/{_q(folder_id)}",
+                    {
+                        "devices": [
+                            d
+                            for d in f_devices
+                            if d.get("deviceID") != remote_device_id
+                        ]
+                    },
+                )
 
         api.request("DELETE", f"/rest/config/devices/{_q(remote_device_id)}")
-        return True, f"Successfully unpaired device '{remote_device_id[:7]}...' and removed it from all save folders."
+        return (
+            True,
+            f"Successfully unpaired device '{remote_device_id[:7]}...' and removed it from all save folders.",
+        )
     except Exception as e:
         return False, _api_error(e, "unpairing the device")
 
@@ -510,7 +598,9 @@ def get_paired_devices_status() -> List[Dict[str, Any]]:
 
         conns: Dict[str, Any] = {}
         try:
-            conns = (api.request("GET", "/rest/system/connections") or {}).get("connections", {})
+            conns = (api.request("GET", "/rest/system/connections") or {}).get(
+                "connections", {}
+            )
         except Exception:
             pass
 
@@ -523,12 +613,9 @@ def get_paired_devices_status() -> List[Dict[str, Any]]:
             conn_info = conns.get(dev_id, {})
             is_connected = conn_info.get("connected", False)
             addr = conn_info.get("address") or "offline"
-            device_list.append({
-                "id": dev_id,
-                "name": name,
-                "connected": is_connected,
-                "address": addr
-            })
+            device_list.append(
+                {"id": dev_id, "name": name, "connected": is_connected, "address": addr}
+            )
         return device_list
     except Exception as e:
         logging.error(f"Error fetching device status: {e}")

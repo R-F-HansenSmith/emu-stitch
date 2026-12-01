@@ -31,7 +31,9 @@ DEFAULT_USER = b"\x01" + b"\x00" * 15
 
 def key(title_id, save_type=1, user=DEFAULT_USER):
     """A SaveDataAttribute, laid out as Ryujinx stores it."""
-    return (struct.pack("<Q", title_id) + user + struct.pack("<Q", 0) + bytes([save_type])).ljust(0x40, b"\x00")
+    return (
+        struct.pack("<Q", title_id) + user + struct.pack("<Q", 0) + bytes([save_type])
+    ).ljust(0x40, b"\x00")
 
 
 SYSTEM_ENTRY = (
@@ -56,7 +58,12 @@ def write_save(profile_dir, save_id, attr_key, mtime=None):
     (folder / "ExtraData0").write_bytes(attr_key.ljust(512, b"\x00"))
     (folder / "0" / "data.bin").write_bytes(b"progress")
     if mtime is not None:
-        for p in (folder / "ExtraData0", folder / "0" / "data.bin", folder / "0", folder):
+        for p in (
+            folder / "ExtraData0",
+            folder / "0" / "data.bin",
+            folder / "0",
+            folder,
+        ):
             os.utime(p, (mtime, mtime))
     return folder
 
@@ -78,19 +85,27 @@ def user_map(ryujinx_dir):
 # Encoding
 # ---------------------------------------------------------------------------
 
+
 class TestEncoding:
     def test_round_trip_is_byte_identical_and_sorted(self):
-        entries = [(key(GAME_B), new_user_value(2)), SYSTEM_ENTRY, (key(GAME_A), new_user_value(1))]
+        entries = [
+            (key(GAME_B), new_user_value(2)),
+            SYSTEM_ENTRY,
+            (key(GAME_A), new_user_value(1)),
+        ]
         data = serialize_index(entries)
 
         assert serialize_index(parse_index(data)) == data
         assert [k for k, _ in parse_index(data)] == sorted(k for k, _ in entries)
 
-    @pytest.mark.parametrize("data", [
-        b"NOPE" + b"\x00" * 8,
-        b"IMKV\x00\x00\x00\x00\x05\x00\x00\x00IMEN",
-        serialize_index([SYSTEM_ENTRY]) + b"junk",
-    ])
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"NOPE" + b"\x00" * 8,
+            b"IMKV\x00\x00\x00\x00\x05\x00\x00\x00IMEN",
+            serialize_index([SYSTEM_ENTRY]) + b"junk",
+        ],
+    )
     def test_rejects_malformed_archives(self, data):
         with pytest.raises(ValueError):
             parse_index(data)
@@ -106,6 +121,7 @@ class TestEncoding:
 # ---------------------------------------------------------------------------
 # check_save_index (audit)
 # ---------------------------------------------------------------------------
+
 
 class TestCheckSaveIndex:
     def test_consistent_profile_has_no_problems(self, tmp_path):
@@ -123,7 +139,10 @@ class TestCheckSaveIndex:
 
         problems = check_save_index(str(profile), str(ryu))
 
-        assert len(problems["mismatched"]) == 1 and "0000000000000002" in problems["mismatched"][0]
+        assert (
+            len(problems["mismatched"]) == 1
+            and "0000000000000002" in problems["mismatched"][0]
+        )
         assert problems["orphaned"] == ["0000000000000005 (01008cf01baac000)"]
         assert problems["reusable"] == ["0000000000000005"]
 
@@ -147,13 +166,14 @@ class TestCheckSaveIndex:
 # plan_reindex / apply_reindex
 # ---------------------------------------------------------------------------
 
+
 class TestReindex:
     def test_rebuilt_index_matches_profile_and_keeps_system_entry(self, tmp_path):
         ryu, profile = tmp_path / "Ryujinx", tmp_path / "alice"
         write_index(ryu, [(key(GAME_B), 2)], last_published=2)
-        write_save(profile, 2, key(GAME_A))   # index had GAME_B here
+        write_save(profile, 2, key(GAME_A))  # index had GAME_B here
         write_save(profile, 3, key(GAME_B))
-        write_save(profile, 6, key(GAME_C))   # synced in, never indexed
+        write_save(profile, 6, key(GAME_C))  # synced in, never indexed
 
         plan = must_plan(str(profile), str(ryu))
         apply_reindex(str(ryu), plan)
@@ -164,7 +184,10 @@ class TestReindex:
         entries, last = loaded
         assert SYSTEM_ENTRY in entries
         assert last == 2  # the counter is ensure_counter's job, not the rebuild's
-        assert check_save_index(str(profile), str(ryu))["reusable"] == ["0000000000000003", "0000000000000006"]
+        assert check_save_index(str(profile), str(ryu))["reusable"] == [
+            "0000000000000003",
+            "0000000000000006",
+        ]
         ensure_counter(str(ryu / INDEX_SAVE), str(profile), BASE)
         assert not any(check_save_index(str(profile), str(ryu)).values())
 
@@ -176,10 +199,16 @@ class TestReindex:
         apply_reindex(str(ryu), must_plan(str(profile), str(ryu)))
 
         base = ryu / INDEX_SAVE
-        assert (base / "0" / "imkvdb.arc").read_bytes() == (base / "1" / "imkvdb.arc").read_bytes()
-        assert (base / "0" / "lastPublishedId").read_bytes() == (base / "1" / "lastPublishedId").read_bytes()
+        assert (base / "0" / "imkvdb.arc").read_bytes() == (
+            base / "1" / "imkvdb.arc"
+        ).read_bytes()
+        assert (base / "0" / "lastPublishedId").read_bytes() == (
+            base / "1" / "lastPublishedId"
+        ).read_bytes()
 
-    def test_duplicates_pick_most_recently_modified_and_leave_others_untouched(self, tmp_path):
+    def test_duplicates_pick_most_recently_modified_and_leave_others_untouched(
+        self, tmp_path
+    ):
         ryu, profile = tmp_path / "Ryujinx", tmp_path / "alice"
         write_index(ryu, [(key(GAME_B), 2)], last_published=3)
         write_save(profile, 2, key(GAME_B), mtime=1_000_000)
@@ -189,8 +218,13 @@ class TestReindex:
         apply_reindex(str(ryu), plan)
 
         assert user_map(ryu)[key(GAME_B)] == 3
-        assert any("most recently modified" in n and "0000000000000002" in n for n in plan.notes)
-        assert (profile / "ryujinx" / "saves" / "0000000000000002" / "0" / "data.bin").exists()
+        assert any(
+            "most recently modified" in n and "0000000000000002" in n
+            for n in plan.notes
+        )
+        assert (
+            profile / "ryujinx" / "saves" / "0000000000000002" / "0" / "data.bin"
+        ).exists()
         assert (newer / "0" / "data.bin").read_bytes() == b"progress"
 
     def test_keeps_other_profiles_entries_unless_their_number_is_taken(self, tmp_path):
@@ -199,7 +233,7 @@ class TestReindex:
         ryu, profile = tmp_path / "Ryujinx", tmp_path / "alice"
         bobs_game, clashing = key(GAME_C), key(0x0100AAAA00000000)
         write_index(ryu, [(bobs_game, 4), (clashing, 1)], last_published=4)
-        write_save(profile, 1, key(GAME_A))   # alice's number 1 is a different save
+        write_save(profile, 1, key(GAME_A))  # alice's number 1 is a different save
 
         plan = must_plan(str(profile), str(ryu))
         apply_reindex(str(ryu), plan)
@@ -240,11 +274,15 @@ class TestReindex:
 
         for _ in range(ryu_mod.INDEX_BACKUPS_KEPT + 3):
             apply_reindex(str(ryu), must_plan(str(profile), str(ryu)))
-        backups = [e for e in os.listdir(ryu / INDEX_SAVE.rsplit(os.sep, 1)[0]) if ".reindex-bak-" in e]
+        backups = [
+            e
+            for e in os.listdir(ryu / INDEX_SAVE.rsplit(os.sep, 1)[0])
+            if ".reindex-bak-" in e
+        ]
         assert len(backups) == ryu_mod.INDEX_BACKUPS_KEPT
 
 
-BASE = 0x1234 << 32   # a stand-in machine range for tests
+BASE = 0x1234 << 32  # a stand-in machine range for tests
 
 
 def profile_index(profile):
@@ -262,7 +300,10 @@ def write_profile_index(profile, user_entries, last_published):
 
 
 def counters(index_dir):
-    return [struct.unpack("<Q", (index_dir / s / "lastPublishedId").read_bytes())[0] for s in ("0", "1")]
+    return [
+        struct.unpack("<Q", (index_dir / s / "lastPublishedId").read_bytes())[0]
+        for s in ("0", "1")
+    ]
 
 
 class TestMachineRange:
@@ -277,12 +318,16 @@ class TestMachineRange:
         assert base >= 1 << 32
         assert base + (1 << 32) <= 0x8000000000000000
 
-    def test_different_machines_and_installs_get_different_ranges(self, tmp_path, monkeypatch):
+    def test_different_machines_and_installs_get_different_ranges(
+        self, tmp_path, monkeypatch
+    ):
         mid = tmp_path / "machine-id"
         monkeypatch.setattr(ryu_mod, "MACHINE_ID_PATHS", (str(mid),))
         mid.write_text("aaaa")
         deck_native = machine_range_base("/home/deck/.config/Ryujinx")
-        deck_flatpak = machine_range_base("/home/deck/.var/app/org.ryujinx.Ryujinx/config/Ryujinx")
+        deck_flatpak = machine_range_base(
+            "/home/deck/.var/app/org.ryujinx.Ryujinx/config/Ryujinx"
+        )
         mid.write_text("bbbb")
         desktop = machine_range_base("/home/deck/.config/Ryujinx")
 
@@ -315,7 +360,7 @@ class TestEnsureCounter:
     def test_counter_in_range_is_only_ever_raised(self, tmp_path):
         profile = tmp_path / "alice"
         index_dir = write_profile_index(profile, [], last_published=BASE + 5)
-        write_save(profile, BASE + 9, key(GAME_A))   # ours, e.g. restored from backup
+        write_save(profile, BASE + 9, key(GAME_A))  # ours, e.g. restored from backup
 
         assert ensure_counter(str(index_dir), str(profile), BASE) is None
         assert counters(index_dir) == [BASE + 9, BASE + 9]
@@ -325,7 +370,7 @@ class TestEnsureCounter:
     def test_other_machines_folders_do_not_move_our_counter(self, tmp_path):
         profile = tmp_path / "alice"
         index_dir = write_profile_index(profile, [], last_published=BASE + 1)
-        write_save(profile, (0x9999 << 32) + 50, key(GAME_A))   # another machine's range
+        write_save(profile, (0x9999 << 32) + 50, key(GAME_A))  # another machine's range
 
         ensure_counter(str(index_dir), str(profile), BASE)
 
@@ -345,42 +390,75 @@ class TestMergeConflicts:
 
     def test_merges_new_saves_from_both_machines(self, tmp_path):
         profile = tmp_path / "alice"
-        index_dir = write_profile_index(profile, [(key(GAME_A), 1), (key(GAME_B), self.DECK + 1)], last_published=self.DECK + 1)
-        conflict = conflict_copy(index_dir, "0", [(key(GAME_A), 1), (key(GAME_C), self.DESK + 1)])
+        index_dir = write_profile_index(
+            profile,
+            [(key(GAME_A), 1), (key(GAME_B), self.DECK + 1)],
+            last_published=self.DECK + 1,
+        )
+        conflict = conflict_copy(
+            index_dir, "0", [(key(GAME_A), 1), (key(GAME_C), self.DESK + 1)]
+        )
         write_save(profile, 1, key(GAME_A))
         write_save(profile, self.DECK + 1, key(GAME_B))
         write_save(profile, self.DESK + 1, key(GAME_C))
 
-        messages = merge_index_conflicts(str(index_dir), str(profile), str(tmp_path / "backups"))
+        messages = merge_index_conflicts(
+            str(index_dir), str(profile), str(tmp_path / "backups")
+        )
 
-        mapping = {k: value_save_id(v) for k, v in parse_index((index_dir / "0" / "imkvdb.arc").read_bytes()) if v[0x18] == 1}
-        assert mapping == {key(GAME_A): 1, key(GAME_B): self.DECK + 1, key(GAME_C): self.DESK + 1}
-        assert (index_dir / "0" / "imkvdb.arc").read_bytes() == (index_dir / "1" / "imkvdb.arc").read_bytes()
+        mapping = {
+            k: value_save_id(v)
+            for k, v in parse_index((index_dir / "0" / "imkvdb.arc").read_bytes())
+            if v[0x18] == 1
+        }
+        assert mapping == {
+            key(GAME_A): 1,
+            key(GAME_B): self.DECK + 1,
+            key(GAME_C): self.DESK + 1,
+        }
+        assert (index_dir / "0" / "imkvdb.arc").read_bytes() == (
+            index_dir / "1" / "imkvdb.arc"
+        ).read_bytes()
         assert not conflict.exists()
         assert len(list((tmp_path / "backups").rglob("*sync-conflict*"))) == 1
         assert "merged 1" in messages[0]
 
-    def test_same_game_started_on_both_machines_prefers_most_recently_played(self, tmp_path):
+    def test_same_game_started_on_both_machines_prefers_most_recently_played(
+        self, tmp_path
+    ):
         profile = tmp_path / "alice"
-        index_dir = write_profile_index(profile, [(key(GAME_A), self.DECK + 1)], last_published=self.DECK + 1)
+        index_dir = write_profile_index(
+            profile, [(key(GAME_A), self.DECK + 1)], last_published=self.DECK + 1
+        )
         conflict_copy(index_dir, "1", [(key(GAME_A), self.DESK + 1)])
         deck_save = write_save(profile, self.DECK + 1, key(GAME_A), mtime=1_000_000)
         write_save(profile, self.DESK + 1, key(GAME_A), mtime=2_000_000)
 
-        messages = merge_index_conflicts(str(index_dir), str(profile), str(tmp_path / "backups"))
+        messages = merge_index_conflicts(
+            str(index_dir), str(profile), str(tmp_path / "backups")
+        )
 
         entries = parse_index((index_dir / "0" / "imkvdb.arc").read_bytes())
         assert dict(entries)[key(GAME_A)] == new_user_value(self.DESK + 1)
-        assert any("most recently played" in m and f"{self.DECK + 1:016x}" in m for m in messages)
-        assert (deck_save / "0" / "data.bin").exists()   # the other save is never deleted
+        assert any(
+            "most recently played" in m and f"{self.DECK + 1:016x}" in m
+            for m in messages
+        )
+        assert (
+            deck_save / "0" / "data.bin"
+        ).exists()  # the other save is never deleted
 
-    def test_merge_is_deterministic_regardless_of_which_copy_is_the_conflict(self, tmp_path):
+    def test_merge_is_deterministic_regardless_of_which_copy_is_the_conflict(
+        self, tmp_path
+    ):
         """Both machines may merge the same pair of copies; they must agree,
         or the merged indexes would conflict again."""
         results = []
         for main, other in ((self.DECK, self.DESK), (self.DESK, self.DECK)):
             profile = tmp_path / f"p{main}"
-            index_dir = write_profile_index(profile, [(key(GAME_A), main + 1)], last_published=main + 1)
+            index_dir = write_profile_index(
+                profile, [(key(GAME_A), main + 1)], last_published=main + 1
+            )
             conflict_copy(index_dir, "0", [(key(GAME_A), other + 1)])
             write_save(profile, self.DECK + 1, key(GAME_A), mtime=1_000_000)
             write_save(profile, self.DESK + 1, key(GAME_A), mtime=1_000_000)
@@ -394,7 +472,10 @@ class TestMergeConflicts:
         index_dir = write_profile_index(profile, [(key(GAME_A), 1)], last_published=1)
         before = (index_dir / "0" / "imkvdb.arc").stat().st_mtime_ns
 
-        assert merge_index_conflicts(str(index_dir), str(profile), str(tmp_path / "b")) == []
+        assert (
+            merge_index_conflicts(str(index_dir), str(profile), str(tmp_path / "b"))
+            == []
+        )
         assert (index_dir / "0" / "imkvdb.arc").stat().st_mtime_ns == before
 
     def test_unreadable_conflict_copy_is_left_for_review(self, tmp_path):
@@ -404,7 +485,9 @@ class TestMergeConflicts:
         bad.write_bytes(b"garbage")
         before = (index_dir / "0" / "imkvdb.arc").read_bytes()
 
-        messages = merge_index_conflicts(str(index_dir), str(profile), str(tmp_path / "b"))
+        messages = merge_index_conflicts(
+            str(index_dir), str(profile), str(tmp_path / "b")
+        )
 
         assert "manual review" in messages[0]
         assert bad.exists()
@@ -421,7 +504,9 @@ def test_maintain_profile_index_merges_then_pins_counter(tmp_path, monkeypatch):
 
     assert len(messages) == 2
     assert counters(index_dir) == [BASE, BASE]
-    assert key(GAME_B) in dict(parse_index((index_dir / "0" / "imkvdb.arc").read_bytes()))
+    assert key(GAME_B) in dict(
+        parse_index((index_dir / "0" / "imkvdb.arc").read_bytes())
+    )
 
 
 def _fake_proc(tmp_path, processes):
@@ -434,23 +519,33 @@ def _fake_proc(tmp_path, processes):
     return str(tmp_path / "proc")
 
 
-@pytest.mark.parametrize("comm,argv0,expected", [
-    ("Ryujinx", "/opt/Ryujinx/Ryujinx", True),
-    ("AppRun", "/tmp/.mount_x/Ryujinx.AppImage", True),
-    ("bash", "/usr/bin/bash", False),
-])
+@pytest.mark.parametrize(
+    "comm,argv0,expected",
+    [
+        ("Ryujinx", "/opt/Ryujinx/Ryujinx", True),
+        ("AppRun", "/tmp/.mount_x/Ryujinx.AppImage", True),
+        ("bash", "/usr/bin/bash", False),
+    ],
+)
 def test_ryujinx_running_detection(tmp_path, monkeypatch, comm, argv0, expected):
-    monkeypatch.setattr(ryu_mod, "PROC_DIR", _fake_proc(tmp_path, {4242: (comm, argv0)}))
+    monkeypatch.setattr(
+        ryu_mod, "PROC_DIR", _fake_proc(tmp_path, {4242: (comm, argv0)})
+    )
     assert ryu_mod.ryujinx_running() is expected
 
 
-@pytest.mark.parametrize("comm,argv0,expected", [
-    ("Cemu", "/usr/bin/Cemu", True),
-    ("AppRun", "/tmp/.mount_x/Cemu.AppImage", True),
-    ("Ryujinx", "/opt/Ryujinx/Ryujinx", False),
-])
+@pytest.mark.parametrize(
+    "comm,argv0,expected",
+    [
+        ("Cemu", "/usr/bin/Cemu", True),
+        ("AppRun", "/tmp/.mount_x/Cemu.AppImage", True),
+        ("Ryujinx", "/opt/Ryujinx/Ryujinx", False),
+    ],
+)
 def test_process_running_detects_cemu(tmp_path, monkeypatch, comm, argv0, expected):
-    monkeypatch.setattr(ryu_mod, "PROC_DIR", _fake_proc(tmp_path, {4242: (comm, argv0)}))
+    monkeypatch.setattr(
+        ryu_mod, "PROC_DIR", _fake_proc(tmp_path, {4242: (comm, argv0)})
+    )
     assert ryu_mod.process_running("cemu") is expected
 
 
@@ -463,7 +558,9 @@ def test_unused_duplicate_is_reported_separately_not_as_orphan(tmp_path):
     problems = check_save_index(str(profile), str(ryu))
 
     assert problems["orphaned"] == []
-    assert problems["duplicates"] == ["0000000000000003 (01008cf01baac000) is unused; Ryujinx loads 0000000000000002"]
+    assert problems["duplicates"] == [
+        "0000000000000003 (01008cf01baac000) is unused; Ryujinx loads 0000000000000002"
+    ]
 
 
 # A real imkvdb.arc from Ryujinx: one system save plus three games' account

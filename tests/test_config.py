@@ -38,7 +38,9 @@ def test_set_and_get_backup_retention_roundtrip(tmp_path, monkeypatch):
 
     assert is_configured() is True
     assert get_backup_retention() == 5
-    on_disk = json.loads((fake_home / ".config" / "emu-stitch" / "config.json").read_text())
+    on_disk = json.loads(
+        (fake_home / ".config" / "emu-stitch" / "config.json").read_text()
+    )
     assert on_disk["backup_retention"] == 5
 
 
@@ -50,7 +52,9 @@ def test_backup_retention_zero_means_keep_forever(tmp_path, monkeypatch):
     assert get_backup_retention() == 0
 
 
-def test_get_backup_retention_falls_back_to_default_on_invalid_value(tmp_path, monkeypatch):
+def test_get_backup_retention_falls_back_to_default_on_invalid_value(
+    tmp_path, monkeypatch
+):
     fake_home = _use_fake_home(monkeypatch, tmp_path)
     config_dir = fake_home / ".config" / "emu-stitch"
     config_dir.mkdir(parents=True)
@@ -68,7 +72,9 @@ def test_load_config_returns_empty_dict_on_corrupted_file(tmp_path, monkeypatch)
     assert load_config() == {}
 
 
-def test_save_config_write_does_not_corrupt_existing_file_on_failure(tmp_path, monkeypatch):
+def test_save_config_write_does_not_corrupt_existing_file_on_failure(
+    tmp_path, monkeypatch
+):
     fake_home = _use_fake_home(monkeypatch, tmp_path)
     config_dir = fake_home / ".config" / "emu-stitch"
     config_dir.mkdir(parents=True)
@@ -76,8 +82,10 @@ def test_save_config_write_does_not_corrupt_existing_file_on_failure(tmp_path, m
     config_path.write_text(json.dumps({"backup_retention": 7}))
 
     import pytest
+
     monkeypatch.setattr(
-        config_mod.os, "replace",
+        config_mod.os,
+        "replace",
         lambda *a, **k: (_ for _ in ()).throw(OSError("simulated failure")),
     )
 

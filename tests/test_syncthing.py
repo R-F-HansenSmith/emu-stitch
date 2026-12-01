@@ -63,6 +63,7 @@ def _write_config_xml(tmp_path: Path, content: str = CONFIG_XML_TEMPLATE) -> str
 def _fake_expanduser(tmp_path):
     def _inner(path):
         return path.replace("~", str(tmp_path))
+
     return _inner
 
 
@@ -70,7 +71,14 @@ class FakeSyncthing:
     """In-memory stand-in for Syncthing's REST API, routing requests by
     method and path so tests assert on resulting state, not call order."""
 
-    def __init__(self, folders=None, devices=None, my_id="SELF-ID", connections=None, db_status=None):
+    def __init__(
+        self,
+        folders=None,
+        devices=None,
+        my_id="SELF-ID",
+        connections=None,
+        db_status=None,
+    ):
         self.folders: list[dict[str, Any]] = folders or []
         self.devices: list[dict[str, Any]] = devices or []
         self.my_id = my_id
@@ -80,6 +88,7 @@ class FakeSyncthing:
 
     def urlopen(self, req, timeout=None, context=None):
         import urllib.parse
+
         method = req.get_method()
         parsed = urllib.parse.urlsplit(req.full_url)
         path = parsed.path
@@ -90,6 +99,7 @@ class FakeSyncthing:
 
     def _route(self, method, path, query, body):
         import urllib.parse
+
         if path == "/rest/system/status":
             return {"myID": self.my_id}
         if path == "/rest/system/connections":
@@ -102,7 +112,7 @@ class FakeSyncthing:
             if path == base and method == "GET":
                 return items
             if path.startswith(base + "/"):
-                item_id = urllib.parse.unquote(path[len(base) + 1:])
+                item_id = urllib.parse.unquote(path[len(base) + 1 :])
                 existing = next((i for i in items if i.get(key) == item_id), None)
                 if method == "PUT":
                     if existing:
@@ -146,8 +156,11 @@ def _mock_urlopen(response_body: bytes, status: int = 200):
 # get_syncthing_credentials
 # ---------------------------------------------------------------------------
 
+
 class TestGetSyncthinqCredentials:
-    def test_extracts_api_key_from_config_and_device_id_from_rest_api(self, tmp_path, monkeypatch):
+    def test_extracts_api_key_from_config_and_device_id_from_rest_api(
+        self, tmp_path, monkeypatch
+    ):
         # Syncthing derives its own Device ID from its TLS certificate at
         # runtime rather than storing it in config.xml, so it must come
         # from the REST API's /rest/system/status endpoint instead.
@@ -178,10 +191,13 @@ class TestGetSyncthinqCredentials:
         service isn't actually running yet) must not raise — just leave the
         device ID unresolved."""
         import urllib.error
+
         _write_config_xml(tmp_path)
         monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
 
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")):
+        with patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("refused")
+        ):
             api_key, device_id = get_syncthing_credentials()
 
         assert api_key == "test-api-key-123"
@@ -191,6 +207,7 @@ class TestGetSyncthinqCredentials:
 # ---------------------------------------------------------------------------
 # generate_stignore
 # ---------------------------------------------------------------------------
+
 
 class TestGenerateStignore:
     def test_creates_stignore_with_lock_pattern(self, tmp_path):
@@ -216,7 +233,6 @@ class TestGenerateStignore:
         assert ok is True
         assert "(?d)*.lock" in open(stignore_path).read()
 
-
     def test_excludes_ryujinx_counter_without_delete_flag(self, tmp_path):
         """The counter must never sync, and must not be deleted when Ryujinx
         replaces its folder, so it gets no (?d) prefix."""
@@ -227,7 +243,9 @@ class TestGenerateStignore:
 
         lines = open(os.path.join(profile_dir, ".stignore")).read().splitlines()
         assert "/ryujinx/saveIndex/*/lastPublishedId" in lines
-        assert not any("lastPublishedId" in ln and ln.startswith("(?d)") for ln in lines)
+        assert not any(
+            "lastPublishedId" in ln and ln.startswith("(?d)") for ln in lines
+        )
 
     def test_keeps_user_lines_and_is_idempotent(self, tmp_path):
         profile_dir = str(tmp_path / "alice")
@@ -248,6 +266,7 @@ class TestGenerateStignore:
 # ---------------------------------------------------------------------------
 # ensure_syncthing_service
 # ---------------------------------------------------------------------------
+
 
 class TestEnsureSyncthing:
     @pytest.fixture(autouse=True)
@@ -327,14 +346,21 @@ class TestEnsureSyncthing:
 
 
 class TestSyncThingy:
-    @pytest.mark.parametrize("installed,native,expected", [
-        (True, None, True),
-        (False, None, False),
-        (False, "/usr/bin/syncthing", True),
-    ])
+    @pytest.mark.parametrize(
+        "installed,native,expected",
+        [
+            (True, None, True),
+            (False, None, False),
+            (False, "/usr/bin/syncthing", True),
+        ],
+    )
     def test_installed_check(self, monkeypatch, installed, native, expected):
         monkeypatch.setattr(st_mod.shutil, "which", lambda name: native)
-        monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: installed and app_id == st_mod.SYNCTHINGY_FLATPAK)
+        monkeypatch.setattr(
+            st_mod,
+            "is_flatpak_installed",
+            lambda app_id: installed and app_id == st_mod.SYNCTHINGY_FLATPAK,
+        )
         assert st_mod.check_syncthing_installed() is expected
 
     @pytest.mark.parametrize("enable", [True, False])
@@ -350,7 +376,6 @@ class TestSyncThingy:
         assert "SyncThingy" in msg
         assert not [c for (c,), _ in run.call_args_list if "enable" in c]
 
-
     @pytest.mark.parametrize("enable", [True, False])
     def test_syncthingy_wins_over_inactive_native_service(self, monkeypatch, enable):
         """Native binary on PATH (e.g. shipped by the distro) but SyncThingy is
@@ -358,8 +383,13 @@ class TestSyncThingy:
         monkeypatch.setattr(st_mod.shutil, "which", lambda name: "/usr/bin/syncthing")
         monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: True)
         calls = []
-        monkeypatch.setattr(subprocess, "run",
-                            lambda cmd, **k: calls.append(cmd) or MagicMock(returncode=3, stdout="inactive\n"))
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda cmd, **k: (
+                calls.append(cmd) or MagicMock(returncode=3, stdout="inactive\n")
+            ),
+        )
 
         ok, msg = ensure_syncthing_service(enable=enable)
 
@@ -370,18 +400,35 @@ class TestSyncThingy:
     def test_active_native_service_wins_over_syncthingy(self, monkeypatch):
         monkeypatch.setattr(st_mod.shutil, "which", lambda name: "/usr/bin/syncthing")
         monkeypatch.setattr(st_mod, "is_flatpak_installed", lambda app_id: True)
-        monkeypatch.setattr(subprocess, "run", lambda cmd, **k: MagicMock(returncode=0, stdout="active\n"))
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda cmd, **k: MagicMock(returncode=0, stdout="active\n"),
+        )
 
         assert ensure_syncthing_service(enable=False) == (True, "already running")
 
 
 class TestGuiConfig:
-    @pytest.mark.parametrize("managed,expected", [(True, "syncthingy-key"), (False, "test-api-key-123")])
-    def test_config_order_follows_which_syncthing_runs(self, tmp_path, monkeypatch, managed, expected):
+    @pytest.mark.parametrize(
+        "managed,expected", [(True, "syncthingy-key"), (False, "test-api-key-123")]
+    )
+    def test_config_order_follows_which_syncthing_runs(
+        self, tmp_path, monkeypatch, managed, expected
+    ):
         _write_config_xml(tmp_path)
-        config_dir = tmp_path / ".var" / "app" / st_mod.SYNCTHINGY_FLATPAK / "config" / "syncthing"
+        config_dir = (
+            tmp_path
+            / ".var"
+            / "app"
+            / st_mod.SYNCTHINGY_FLATPAK
+            / "config"
+            / "syncthing"
+        )
         config_dir.mkdir(parents=True)
-        (config_dir / "config.xml").write_text("<configuration><gui><apikey>syncthingy-key</apikey></gui></configuration>")
+        (config_dir / "config.xml").write_text(
+            "<configuration><gui><apikey>syncthingy-key</apikey></gui></configuration>"
+        )
         monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
         monkeypatch.delenv("SYNCTHING_CONFIG", raising=False)
         monkeypatch.setattr(st_mod, "_syncthingy_managed", lambda: managed)
@@ -401,28 +448,36 @@ class TestGuiConfig:
     def test_syncthing_config_env_overrides_candidates(self, tmp_path, monkeypatch):
         _write_config_xml(tmp_path)
         custom = tmp_path / "custom.xml"
-        custom.write_text("<configuration><gui><apikey>custom-key</apikey></gui></configuration>")
+        custom.write_text(
+            "<configuration><gui><apikey>custom-key</apikey></gui></configuration>"
+        )
         monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
         monkeypatch.setenv("SYNCTHING_CONFIG", str(custom))
 
         assert st_mod._read_gui_config() == ("custom-key", None, False)
 
     def test_reads_gui_address_and_tls_from_config_xml(self, tmp_path, monkeypatch):
-        _write_config_xml(tmp_path, """<configuration>
+        _write_config_xml(
+            tmp_path,
+            """<configuration>
   <gui enabled="true" tls="true"><address>127.0.0.1:9999</address><apikey>k</apikey></gui>
-</configuration>""")
+</configuration>""",
+        )
         monkeypatch.setattr(os.path, "expanduser", _fake_expanduser(tmp_path))
         monkeypatch.setattr(st_mod, "_syncthingy_managed", lambda: False)
 
         assert st_mod._read_gui_config() == ("k", "127.0.0.1:9999", True)
 
-    @pytest.mark.parametrize("address,tls,expected", [
-        ("127.0.0.1:8384", False, "http://127.0.0.1:8384"),
-        ("0.0.0.0:8385", False, "http://127.0.0.1:8385"),
-        ("[::]:8384", True, "https://[::1]:8384"),
-        ("unix:///run/syncthing.sock", False, "http://127.0.0.1:8384"),
-        (None, False, "http://127.0.0.1:8384"),
-    ])
+    @pytest.mark.parametrize(
+        "address,tls,expected",
+        [
+            ("127.0.0.1:8384", False, "http://127.0.0.1:8384"),
+            ("0.0.0.0:8385", False, "http://127.0.0.1:8385"),
+            ("[::]:8384", True, "https://[::1]:8384"),
+            ("unix:///run/syncthing.sock", False, "http://127.0.0.1:8384"),
+            (None, False, "http://127.0.0.1:8384"),
+        ],
+    )
     def test_base_url_from_gui_address(self, monkeypatch, address, tls, expected):
         monkeypatch.delenv("SYNCTHING_URL", raising=False)
         assert _base_url_from_gui(address, tls) == expected
@@ -441,6 +496,7 @@ class TestGuiConfig:
 # auto_add_syncthing_folder
 # ---------------------------------------------------------------------------
 
+
 class TestAutoAddSyncthingFolder:
     def test_returns_false_when_no_api_key(self, no_api_key):
         ok, msg = auto_add_syncthing_folder("alice", "/some/path")
@@ -458,7 +514,9 @@ class TestAutoAddSyncthingFolder:
         assert "already registered" in msg
         assert all(method == "GET" for method, _, _ in fake_st.requests)
 
-    def test_refuses_to_repoint_existing_folder_at_a_different_path(self, tmp_path, fake_st):
+    def test_refuses_to_repoint_existing_folder_at_a_different_path(
+        self, tmp_path, fake_st
+    ):
         """Silently repointing could merge two profiles (Alice vs alice share
         a lowercased folder ID) or make Syncthing treat every file as deleted."""
         old_path = str(tmp_path / "home" / "Emulation" / "saves_by_user" / "alice")
@@ -479,7 +537,9 @@ class TestAutoAddSyncthingFolder:
 
         assert ok is True
         assert "Successfully" in msg
-        assert ("PUT", "/rest/config/folders/emustitch-bob") in [(m, p) for m, p, _ in fake_st.requests]
+        assert ("PUT", "/rest/config/folders/emustitch-bob") in [
+            (m, p) for m, p, _ in fake_st.requests
+        ]
         assert not any(p == "/rest/config" for _, p, _ in fake_st.requests)
         added = next(f for f in fake_st.folders if f["id"] == "emustitch-bob")
         assert added["path"] == os.path.abspath(profile_path)
@@ -487,9 +547,13 @@ class TestAutoAddSyncthingFolder:
 
     def test_returns_false_when_api_unreachable(self, monkeypatch):
         import urllib.error
+
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
 
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connection refused")):
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.URLError("connection refused"),
+        ):
             ok, msg = auto_add_syncthing_folder("alice", "/some/path")
 
         assert ok is False
@@ -497,6 +561,7 @@ class TestAutoAddSyncthingFolder:
 
     def test_reports_http_errors_distinctly(self, monkeypatch):
         import urllib.error
+
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
         err = urllib.error.HTTPError("http://x", 403, "Forbidden", Message(), None)
 
@@ -510,6 +575,7 @@ class TestAutoAddSyncthingFolder:
 # ---------------------------------------------------------------------------
 # auto_pair_device
 # ---------------------------------------------------------------------------
+
 
 class TestAutoPairDevice:
     def test_returns_false_when_no_api_key(self, no_api_key):
@@ -532,7 +598,9 @@ class TestAutoPairDevice:
         assert dev["deviceID"] == "NEWDEV1-AAAAAA-BBBBBBB"
         assert dev["autoAcceptFolders"] is False
         folders = {f["id"]: f for f in fake_st.folders}
-        assert folders["emustitch-alice"]["devices"] == [{"deviceID": "NEWDEV1-AAAAAA-BBBBBBB"}]
+        assert folders["emustitch-alice"]["devices"] == [
+            {"deviceID": "NEWDEV1-AAAAAA-BBBBBBB"}
+        ]
         assert folders["personal-docs"]["devices"] == []
 
     def test_shares_only_opted_in_profiles(self, fake_st):
@@ -557,17 +625,24 @@ class TestAutoPairDevice:
         assert fake_st.devices[0]["autoAcceptFolders"] is True
 
     def test_repairing_existing_device_does_not_grant_auto_accept(self, fake_st):
-        fake_st.devices = [{"deviceID": "DEV", "name": "Mine", "autoAcceptFolders": False}]
+        fake_st.devices = [
+            {"deviceID": "DEV", "name": "Mine", "autoAcceptFolders": False}
+        ]
 
         auto_pair_device("DEV")
 
-        assert fake_st.devices == [{"deviceID": "DEV", "name": "Mine", "autoAcceptFolders": False}]
+        assert fake_st.devices == [
+            {"deviceID": "DEV", "name": "Mine", "autoAcceptFolders": False}
+        ]
 
     def test_returns_false_on_api_error(self, monkeypatch):
         import urllib.error
+
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
 
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")):
+        with patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("refused")
+        ):
             ok, msg = auto_pair_device("SOMEID")
 
         assert ok is False
@@ -576,6 +651,7 @@ class TestAutoPairDevice:
 # ---------------------------------------------------------------------------
 # remove_paired_device
 # ---------------------------------------------------------------------------
+
 
 class TestRemovePairedDevice:
     def test_returns_false_when_no_api_key(self, no_api_key):
@@ -591,11 +667,21 @@ class TestRemovePairedDevice:
 
     def test_unpairs_existing_device_and_removes_from_all_folders(self, fake_st):
         fake_st.devices = [
-            {"deviceID": "REMOTE1-AAAAAAA", "name": "Remote1", "autoAcceptFolders": True},
+            {
+                "deviceID": "REMOTE1-AAAAAAA",
+                "name": "Remote1",
+                "autoAcceptFolders": True,
+            },
             {"deviceID": "REMOTE2-BBBBBBB", "name": "Remote2"},
         ]
         fake_st.folders = [
-            {"id": "emustitch-alice", "devices": [{"deviceID": "REMOTE1-AAAAAAA"}, {"deviceID": "REMOTE2-BBBBBBB"}]},
+            {
+                "id": "emustitch-alice",
+                "devices": [
+                    {"deviceID": "REMOTE1-AAAAAAA"},
+                    {"deviceID": "REMOTE2-BBBBBBB"},
+                ],
+            },
             {"id": "emustitch-bob", "devices": [{"deviceID": "REMOTE1-AAAAAAA"}]},
         ]
 
@@ -608,9 +694,12 @@ class TestRemovePairedDevice:
 
     def test_returns_false_on_api_error(self, monkeypatch):
         import urllib.error
+
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
 
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")):
+        with patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("refused")
+        ):
             ok, msg = remove_paired_device("SOMEID")
 
         assert ok is False
@@ -619,6 +708,7 @@ class TestRemovePairedDevice:
 # ---------------------------------------------------------------------------
 # get_profile_sync_status
 # ---------------------------------------------------------------------------
+
 
 class TestGetProfileSyncStatus:
     def test_returns_unknown_when_no_api_key(self, no_api_key):
@@ -636,7 +726,12 @@ class TestGetProfileSyncStatus:
     def test_returns_in_sync_when_synced(self, tmp_path, fake_st):
         profile_path = str(tmp_path / "alice")
         fake_st.folders = [{"id": "emustitch-alice", "path": profile_path}]
-        fake_st.db_status = {"state": "idle", "needBytes": 0, "globalBytes": 1048576, "inSyncFiles": 42}
+        fake_st.db_status = {
+            "state": "idle",
+            "needBytes": 0,
+            "globalBytes": 1048576,
+            "inSyncFiles": 42,
+        }
 
         status, msg = get_profile_sync_status(profile_path)
 
@@ -646,7 +741,12 @@ class TestGetProfileSyncStatus:
     def test_returns_syncing_when_bytes_needed(self, tmp_path, fake_st):
         profile_path = str(tmp_path / "alice")
         fake_st.folders = [{"id": "emustitch-alice", "path": profile_path}]
-        fake_st.db_status = {"state": "syncing", "needBytes": 512000, "globalBytes": 1024000, "inSyncFiles": 10}
+        fake_st.db_status = {
+            "state": "syncing",
+            "needBytes": 512000,
+            "globalBytes": 1024000,
+            "inSyncFiles": 10,
+        }
 
         status, msg = get_profile_sync_status(profile_path)
 
@@ -667,6 +767,7 @@ class TestGetProfileSyncStatus:
 # get_paired_devices_status
 # ---------------------------------------------------------------------------
 
+
 class TestGetPairedDevicesStatus:
     def test_returns_empty_list_when_no_api_key(self, no_api_key):
         assert get_paired_devices_status() == []
@@ -677,7 +778,9 @@ class TestGetPairedDevicesStatus:
             {"deviceID": "LOCAL-DEVICE-XXXXXXXXXX", "name": "This machine"},
             {"deviceID": "REMOTE1", "name": "Remote1"},
         ]
-        fake_st.connections = {"REMOTE1": {"connected": True, "address": "10.0.0.1:22000"}}
+        fake_st.connections = {
+            "REMOTE1": {"connected": True, "address": "10.0.0.1:22000"}
+        }
 
         devices = get_paired_devices_status()
 
@@ -693,7 +796,9 @@ class TestGetPairedDevicesStatus:
         assert devices[0]["connected"] is False
         assert devices[0]["address"] == "offline"
 
-    def test_returns_offline_address_when_connection_entry_has_empty_address(self, fake_st):
+    def test_returns_offline_address_when_connection_entry_has_empty_address(
+        self, fake_st
+    ):
         """Syncthing includes a connection entry for every known device, even
         ones that have never connected, with an empty-string address rather
         than omitting the key entirely."""
@@ -709,12 +814,23 @@ class TestGetPairedDevicesStatus:
 # share_profile_folder
 # ---------------------------------------------------------------------------
 
+
 class TestShareProfileFolder:
-    def test_new_profile_is_shared_with_devices_of_existing_profiles(self, tmp_path, fake_st):
+    def test_new_profile_is_shared_with_devices_of_existing_profiles(
+        self, tmp_path, fake_st
+    ):
         set_profile_synced("bob", True)
         fake_st.my_id = "SELF"
         fake_st.folders = [
-            {"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}, {"deviceID": "DESK"}]},
+            {
+                "id": "emustitch-alice",
+                "path": "/a",
+                "devices": [
+                    {"deviceID": "SELF"},
+                    {"deviceID": "HUB"},
+                    {"deviceID": "DESK"},
+                ],
+            },
             {"id": "personal", "path": "/p", "devices": [{"deviceID": "PHONE"}]},
         ]
 
@@ -727,7 +843,9 @@ class TestShareProfileFolder:
 
     def test_is_idempotent(self, tmp_path, fake_st):
         set_profile_synced("bob", True)
-        fake_st.folders = [{"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "HUB"}]}]
+        fake_st.folders = [
+            {"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "HUB"}]}
+        ]
         share_profile_folder("bob", str(tmp_path / "bob"))
         before = [f.copy() for f in fake_st.folders]
 
@@ -742,7 +860,9 @@ class TestShareProfileFolder:
         ok, msg = share_profile_folder("bob", "/x")
         assert ok is False
 
-    def test_does_not_register_or_reshare_a_profile_that_is_not_opted_in(self, tmp_path, fake_st):
+    def test_does_not_register_or_reshare_a_profile_that_is_not_opted_in(
+        self, tmp_path, fake_st
+    ):
         # A device removed from bob's folder by hand must not come back.
         fake_st.folders = [
             {"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "HUB"}]},
@@ -754,21 +874,35 @@ class TestShareProfileFolder:
 
         assert ok is False and ok2 is False
         assert "sync bob on" in msg
-        assert [f["id"] for f in fake_st.folders] == ["emustitch-alice", "emustitch-bob"]
+        assert [f["id"] for f in fake_st.folders] == [
+            "emustitch-alice",
+            "emustitch-bob",
+        ]
         assert fake_st.folders[1]["devices"] == []
 
 
 class TestUnshareProfileFolder:
     def test_removes_remote_devices_but_keeps_folder_and_self(self, tmp_path, fake_st):
         fake_st.my_id = "SELF"
-        fake_st.folders = [{"id": "emustitch-bob", "path": "/b",
-                            "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}, {"deviceID": "DESK"}]}]
+        fake_st.folders = [
+            {
+                "id": "emustitch-bob",
+                "path": "/b",
+                "devices": [
+                    {"deviceID": "SELF"},
+                    {"deviceID": "HUB"},
+                    {"deviceID": "DESK"},
+                ],
+            }
+        ]
 
         ok, msg = unshare_profile_folder("bob")
 
         assert ok is True
         assert "2 device(s)" in msg
-        assert fake_st.folders == [{"id": "emustitch-bob", "path": "/b", "devices": [{"deviceID": "SELF"}]}]
+        assert fake_st.folders == [
+            {"id": "emustitch-bob", "path": "/b", "devices": [{"deviceID": "SELF"}]}
+        ]
 
     def test_unregistered_profile_is_a_no_op(self, fake_st):
         ok, _ = unshare_profile_folder("bob")
@@ -780,12 +914,26 @@ class TestUnshareProfileFolder:
         # unless the folder is in that device's ignoredFolders.
         fake_st.my_id = "SELF"
         fake_st.devices = [
-            {"deviceID": "HUB", "autoAcceptFolders": True, "ignoredFolders": [{"id": "other"}]},
+            {
+                "deviceID": "HUB",
+                "autoAcceptFolders": True,
+                "ignoredFolders": [{"id": "other"}],
+            },
             {"deviceID": "DESK", "autoAcceptFolders": False},
             {"deviceID": "PHONE", "autoAcceptFolders": True},  # not on this folder
         ]
-        fake_st.folders = [{"id": "emustitch-bob", "label": "Emulator Saves - bob", "path": "/b",
-                            "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}, {"deviceID": "DESK"}]}]
+        fake_st.folders = [
+            {
+                "id": "emustitch-bob",
+                "label": "Emulator Saves - bob",
+                "path": "/b",
+                "devices": [
+                    {"deviceID": "SELF"},
+                    {"deviceID": "HUB"},
+                    {"deviceID": "DESK"},
+                ],
+            }
+        ]
 
         ok, _ = unshare_profile_folder("bob")
         unshare_profile_folder("bob")  # idempotent
@@ -793,12 +941,17 @@ class TestUnshareProfileFolder:
         assert ok is True
         devices = {d["deviceID"]: d for d in fake_st.devices}
         assert devices["HUB"]["ignoredFolders"] == [
-            {"id": "other"}, {"id": "emustitch-bob", "label": "Emulator Saves - bob"}]
+            {"id": "other"},
+            {"id": "emustitch-bob", "label": "Emulator Saves - bob"},
+        ]
         assert "ignoredFolders" not in devices["DESK"]
         assert "ignoredFolders" not in devices["PHONE"]
         # The ignore is in place before the device is removed from the folder.
         methods = [(m, p) for m, p, _ in fake_st.requests if m == "PATCH"]
-        assert methods == [("PATCH", "/rest/config/devices/HUB"), ("PATCH", "/rest/config/folders/emustitch-bob")]
+        assert methods == [
+            ("PATCH", "/rest/config/devices/HUB"),
+            ("PATCH", "/rest/config/folders/emustitch-bob"),
+        ]
 
 
 class TestConvergeOptedOut:
@@ -806,7 +959,11 @@ class TestConvergeOptedOut:
         set_profile_synced("bob", False)
         fake_st.my_id = "SELF"
         fake_st.folders = [
-            {"id": "emustitch-bob", "path": "/b", "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}]},
+            {
+                "id": "emustitch-bob",
+                "path": "/b",
+                "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}],
+            },
             # Never opted in or out: shared by hand, so it isn't ours to change.
             {"id": "emustitch-carol", "path": "/c", "devices": [{"deviceID": "HUB"}]},
         ]
@@ -820,10 +977,13 @@ class TestConvergeOptedOut:
 
     def test_quiet_when_syncthing_is_down(self, monkeypatch):
         import urllib.error
+
         set_profile_synced("bob", False)
         set_profile_synced("carol", False)
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
-        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")) as op:
+        with patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("refused")
+        ) as op:
             assert unshare_opted_out_profiles() == []
         assert op.call_count == 1  # gives up after the first failure, no second timeout
 
@@ -833,7 +993,10 @@ class TestConvergeOptedOut:
     def test_shared_folder_ids(self, fake_st):
         fake_st.my_id = "SELF"
         fake_st.folders = [
-            {"id": "emustitch-bob", "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}]},
+            {
+                "id": "emustitch-bob",
+                "devices": [{"deviceID": "SELF"}, {"deviceID": "HUB"}],
+            },
             {"id": "emustitch-alice", "devices": [{"deviceID": "SELF"}]},
             {"id": "personal", "devices": [{"deviceID": "HUB"}]},
         ]
@@ -850,7 +1013,10 @@ class TestSyncedProfilesMigration:
         ]
 
         assert get_synced_profiles() == ["Alice", "bob"]
-        assert load_config() == {"synced_profiles": ["Alice", "bob"], "backup_retention": 5}
+        assert load_config() == {
+            "synced_profiles": ["Alice", "bob"],
+            "backup_retention": 5,
+        }
 
     def test_old_sync_flag_is_kept_until_syncthing_is_reachable(self, no_api_key):
         save_config({"syncthing_sync_profiles": True})
@@ -865,7 +1031,9 @@ class TestSyncedProfilesMigration:
         assert get_synced_profiles() == []
         assert load_config() == {}
 
-    def test_opt_out_while_syncthing_is_down_survives_the_migration(self, fake_st, monkeypatch):
+    def test_opt_out_while_syncthing_is_down_survives_the_migration(
+        self, fake_st, monkeypatch
+    ):
         # Reported bug: `sync bob off` before Syncthing was up was undone by
         # the migration, so the next `switch` re-shared bob.
         save_config({"syncthing_sync_profiles": True})
@@ -876,7 +1044,9 @@ class TestSyncedProfilesMigration:
         read_gui = st_mod._read_gui_config
         monkeypatch.setattr(st_mod, "_read_gui_config", lambda: (None, None, False))
         set_profile_synced("bob", False)
-        assert load_config()["syncthing_sync_profiles"] is True  # intent kept until reachable
+        assert (
+            load_config()["syncthing_sync_profiles"] is True
+        )  # intent kept until reachable
 
         monkeypatch.setattr(st_mod, "_read_gui_config", read_gui)
         assert get_synced_profiles() == ["alice"]

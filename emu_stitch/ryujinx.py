@@ -68,6 +68,7 @@ Entry = Tuple[bytes, bytes]
 # Archive encoding
 # ---------------------------------------------------------------------------
 
+
 def parse_index(data: bytes) -> List[Entry]:
     """Parse an imkvdb.arc archive into (key, value) pairs. Raises ValueError
     if it isn't a well-formed archive."""
@@ -78,12 +79,14 @@ def parse_index(data: bytes) -> List[Entry]:
         entries: List[Entry] = []
         offset = 12
         for _ in range(count):
-            entry_magic, key_size, value_size = struct.unpack_from("<4sII", data, offset)
+            entry_magic, key_size, value_size = struct.unpack_from(
+                "<4sII", data, offset
+            )
             offset += 12
             if entry_magic != b"IMEN" or key_size < 8 or value_size < 8:
                 raise ValueError(f"malformed entry at offset {offset - 12}")
-            key = data[offset:offset + key_size]
-            value = data[offset + key_size:offset + key_size + value_size]
+            key = data[offset : offset + key_size]
+            value = data[offset + key_size : offset + key_size + value_size]
             if len(key) != key_size or len(value) != value_size:
                 raise ValueError("truncated entry")
             entries.append((key, value))
@@ -117,7 +120,9 @@ def with_save_id(value: bytes, save_id: int) -> bytes:
 
 
 def new_user_value(save_id: int) -> bytes:
-    return (struct.pack("<QQQ", save_id, 0, 0) + bytes([SPACE_USER])).ljust(VALUE_SIZE, b"\x00")
+    return (struct.pack("<QQQ", save_id, 0, 0) + bytes([SPACE_USER])).ljust(
+        VALUE_SIZE, b"\x00"
+    )
 
 
 def describe_key(key: bytes) -> str:
@@ -129,6 +134,7 @@ def describe_key(key: bytes) -> str:
 # ---------------------------------------------------------------------------
 # Reading Ryujinx's index and a profile's save folders
 # ---------------------------------------------------------------------------
+
 
 def _index_slot(ryujinx_dir: str) -> Optional[str]:
     """The index save has a committed copy (0/) and a working copy (1/).
@@ -166,8 +172,8 @@ def load_index(ryujinx_dir: str) -> Optional[Tuple[List[Entry], int]]:
 class SaveFolder:
     name: str
     save_id: int
-    key: Optional[bytes]   # None if ExtraData is missing or unreadable
-    mtime: float           # newest modification time of anything inside
+    key: Optional[bytes]  # None if ExtraData is missing or unreadable
+    mtime: float  # newest modification time of anything inside
 
 
 def _read_folder_key(folder: str) -> Optional[bytes]:
@@ -209,18 +215,24 @@ def scan_profile_saves(profile_dir: str) -> List[SaveFolder]:
             continue
         if save_id == 0 or save_id >= SYSTEM_SAVE_ID_MIN:
             continue
-        folders.append(SaveFolder(name, save_id, _read_folder_key(path), _newest_mtime(path)))
+        folders.append(
+            SaveFolder(name, save_id, _read_folder_key(path), _newest_mtime(path))
+        )
     return folders
 
 
 def index_present(index_dir: str) -> bool:
     """Whether `index_dir` (an 8000000000000000 save) holds an index."""
-    return any(os.path.isfile(os.path.join(index_dir, slot, "imkvdb.arc")) for slot in INDEX_SLOTS)
+    return any(
+        os.path.isfile(os.path.join(index_dir, slot, "imkvdb.arc"))
+        for slot in INDEX_SLOTS
+    )
 
 
 # ---------------------------------------------------------------------------
 # Per-machine save numbering
 # ---------------------------------------------------------------------------
+
 
 def machine_range_base(ryujinx_dir: str) -> int:
     """
@@ -267,7 +279,11 @@ def ensure_counter(index_dir: str, profile_dir: str, base: int) -> Optional[str]
     only ever raised. Returns a message the first time a profile is moved
     onto this machine's range, else None.
     """
-    own = [f.save_id for f in scan_profile_saves(profile_dir) if same_range(f.save_id, base)]
+    own = [
+        f.save_id
+        for f in scan_profile_saves(profile_dir)
+        if same_range(f.save_id, base)
+    ]
     floor = max([base] + own)
     moved = False
     for slot in INDEX_SLOTS:
@@ -278,7 +294,10 @@ def ensure_counter(index_dir: str, profile_dir: str, base: int) -> Optional[str]
         in_range = current is not None and same_range(current, base)
         if in_range and current >= floor:
             continue
-        _atomic_write(os.path.join(slot_dir, COUNTER_FILE), struct.pack("<Q", max(floor, current) if in_range else floor))
+        _atomic_write(
+            os.path.join(slot_dir, COUNTER_FILE),
+            struct.pack("<Q", max(floor, current) if in_range else floor),
+        )
         moved = moved or not in_range
     if moved:
         return f"Ryujinx: new saves in this profile on this machine will be numbered from {floor + 1:016x}"
@@ -289,7 +308,10 @@ def ensure_counter(index_dir: str, profile_dir: str, base: int) -> Optional[str]
 # Merging Syncthing conflict copies of the index
 # ---------------------------------------------------------------------------
 
-def merge_index_versions(versions: List[List[Entry]], folders: List["SaveFolder"]) -> Tuple[List[Entry], List[str]]:
+
+def merge_index_versions(
+    versions: List[List[Entry]], folders: List["SaveFolder"]
+) -> Tuple[List[Entry], List[str]]:
     """
     Union of several versions of an index. Keys present in several versions
     with different values are resolved deterministically, so every machine
@@ -312,11 +334,15 @@ def merge_index_versions(versions: List[List[Entry]], folders: List["SaveFolder"
             merged.append((key, values[0]))
             continue
         if all(value_space_id(v) == SPACE_USER for v in values):
+
             def rank(v: bytes) -> Tuple[bool, float, int]:
                 sid = value_save_id(v)
                 return sid in mtime_by_id, mtime_by_id.get(sid, 0.0), sid
+
             chosen = max(values, key=rank)
-            others = ", ".join(f"{value_save_id(v):016x}" for v in values if v != chosen)
+            others = ", ".join(
+                f"{value_save_id(v):016x}" for v in values if v != chosen
+            )
             notes.append(
                 f"{describe_key(key)} was saved on two machines while they weren't syncing; using "
                 f"{value_save_id(chosen):016x} (most recently played). Kept on disk, unused: {others}"
@@ -327,14 +353,25 @@ def merge_index_versions(versions: List[List[Entry]], folders: List["SaveFolder"
     return merged, notes
 
 
-def merge_index_conflicts(index_dir: str, profile_dir: str, backup_root: str) -> List[str]:
+def merge_index_conflicts(
+    index_dir: str, profile_dir: str, backup_root: str
+) -> List[str]:
     """
     If Syncthing left conflict copies of imkvdb.arc in `index_dir`, merge
     them into the index (see merge_index_versions), write it to both slots,
     and move the conflict copies to `backup_root`. Returns messages.
     """
-    slots = [os.path.join(index_dir, s) for s in INDEX_SLOTS if os.path.isdir(os.path.join(index_dir, s))]
-    conflicts = [os.path.join(d, f) for d in slots for f in sorted(os.listdir(d)) if CONFLICT_RE.match(f)]
+    slots = [
+        os.path.join(index_dir, s)
+        for s in INDEX_SLOTS
+        if os.path.isdir(os.path.join(index_dir, s))
+    ]
+    conflicts = [
+        os.path.join(d, f)
+        for d in slots
+        for f in sorted(os.listdir(d))
+        if CONFLICT_RE.match(f)
+    ]
     if not conflicts:
         return []
 
@@ -346,24 +383,32 @@ def merge_index_conflicts(index_dir: str, profile_dir: str, backup_root: str) ->
             with open(path, "rb") as f:
                 versions.append(parse_index(f.read()))
         except (OSError, ValueError) as e:
-            return [f"Ryujinx: couldn't read {path} ({e}); save index conflicts left for manual review"]
+            return [
+                f"Ryujinx: couldn't read {path} ({e}); save index conflicts left for manual review"
+            ]
 
     merged, notes = merge_index_versions(versions, scan_profile_saves(profile_dir))
     data = serialize_index(merged)
     for d in slots:
         _atomic_write(os.path.join(d, "imkvdb.arc"), data)
 
-    dest = os.path.join(backup_root, datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    dest = os.path.join(
+        backup_root, datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    )
     os.makedirs(dest, exist_ok=True)
     for path in conflicts:
         slot = os.path.basename(os.path.dirname(path))
         shutil.move(path, os.path.join(dest, f"{slot}-{os.path.basename(path)}"))
 
-    return [f"Ryujinx: merged {len(conflicts)} conflicting copy(ies) of this profile's save index "
-            f"(originals kept in {dest})"] + notes
+    return [
+        f"Ryujinx: merged {len(conflicts)} conflicting copy(ies) of this profile's save index "
+        f"(originals kept in {dest})"
+    ] + notes
 
 
-def maintain_profile_index(ryujinx_dir: str, profile_dir: str, backup_root: str) -> List[str]:
+def maintain_profile_index(
+    ryujinx_dir: str, profile_dir: str, backup_root: str
+) -> List[str]:
     """Merge any index conflicts, then pin the counter to this machine's
     range. Ryujinx must not be running. Returns messages."""
     index_dir = os.path.join(profile_dir, PROFILE_INDEX)
@@ -379,6 +424,7 @@ def maintain_profile_index(ryujinx_dir: str, profile_dir: str, backup_root: str)
 # ---------------------------------------------------------------------------
 # Read-only consistency check (used by `audit`)
 # ---------------------------------------------------------------------------
+
 
 def check_save_index(profile_dir: str, ryujinx_dir: str) -> Dict[str, List[str]]:
     """
@@ -397,12 +443,19 @@ def check_save_index(profile_dir: str, ryujinx_dir: str) -> Dict[str, List[str]]
     "duplicates": [...]} of human-readable descriptions (all empty if no
     index is available).
     """
-    problems: Dict[str, List[str]] = {"mismatched": [], "orphaned": [], "reusable": [], "duplicates": []}
+    problems: Dict[str, List[str]] = {
+        "mismatched": [],
+        "orphaned": [],
+        "reusable": [],
+        "duplicates": [],
+    }
     loaded = load_index(ryujinx_dir)
     if loaded is None:
         return problems
     entries, last_published = loaded
-    key_by_id = {value_save_id(v): k for k, v in entries if value_space_id(v) == SPACE_USER}
+    key_by_id = {
+        value_save_id(v): k for k, v in entries if value_space_id(v) == SPACE_USER
+    }
     id_by_key = {k: i for i, k in key_by_id.items()}
     folders = scan_profile_saves(profile_dir)
     folder_key_by_id = {f.save_id: f.key for f in folders}
@@ -422,7 +475,10 @@ def check_save_index(profile_dir: str, ryujinx_dir: str) -> Dict[str, List[str]]
             problems["mismatched"].append(
                 f"{folder.name} holds {label}, but Ryujinx maps it to {describe_key(indexed_key)}"
             )
-        if same_range(folder.save_id, last_published) and folder.save_id > last_published:
+        if (
+            same_range(folder.save_id, last_published)
+            and folder.save_id > last_published
+        ):
             problems["reusable"].append(folder.name)
     return problems
 
@@ -430,6 +486,7 @@ def check_save_index(profile_dir: str, ryujinx_dir: str) -> Dict[str, List[str]]
 # ---------------------------------------------------------------------------
 # Rebuilding the index from a profile
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ReindexPlan:
@@ -465,7 +522,9 @@ def plan_reindex(profile_dir: str, ryujinx_dir: str) -> Optional[ReindexPlan]:
 
     kept = [(k, v) for k, v in entries if value_space_id(v) != SPACE_USER]
     kept_ids = {value_save_id(v) for _, v in kept}
-    current: Dict[bytes, bytes] = {k: v for k, v in entries if value_space_id(v) == SPACE_USER}
+    current: Dict[bytes, bytes] = {
+        k: v for k, v in entries if value_space_id(v) == SPACE_USER
+    }
 
     folders = scan_profile_saves(profile_dir)
     plan = ReindexPlan(entries=list(kept))
@@ -475,7 +534,9 @@ def plan_reindex(profile_dir: str, ryujinx_dir: str) -> Optional[ReindexPlan]:
         if folder.key is None:
             plan.notes.append(f"{folder.name}: no readable ExtraData, left unindexed")
         elif folder.save_id in kept_ids:
-            plan.notes.append(f"{folder.name}: number already used by a system/SD save, left unindexed")
+            plan.notes.append(
+                f"{folder.name}: number already used by a system/SD save, left unindexed"
+            )
         else:
             by_key.setdefault(folder.key, []).append(folder)
 
@@ -531,7 +592,7 @@ def apply_reindex(ryujinx_dir: str, plan: ReindexPlan) -> str:
     if sorted(parse_index(data)) != sorted(plan.entries):
         raise RuntimeError("internal error: rebuilt index does not round-trip")
 
-    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     backup = f"{base}{REINDEX_BACKUP_SUFFIX}{stamp}"
     n = 1
     while os.path.lexists(backup):
@@ -550,7 +611,10 @@ def apply_reindex(ryujinx_dir: str, plan: ReindexPlan) -> str:
 
 
 def _prune_index_backups(base: str) -> None:
-    parent, prefix = os.path.dirname(base), os.path.basename(base) + REINDEX_BACKUP_SUFFIX
+    parent, prefix = (
+        os.path.dirname(base),
+        os.path.basename(base) + REINDEX_BACKUP_SUFFIX,
+    )
     backups = sorted(
         (e for e in os.listdir(parent) if e.startswith(prefix)),
         key=lambda e: os.path.getmtime(os.path.join(parent, e)),
@@ -562,6 +626,7 @@ def _prune_index_backups(base: str) -> None:
 # ---------------------------------------------------------------------------
 # Process detection
 # ---------------------------------------------------------------------------
+
 
 def process_running(name: str) -> bool:
     """Whether a process whose name (or argv[0], for AppImages) starts with

@@ -2,12 +2,12 @@
 
 > **Open-source multi-user emulator save synchronizer & profile switcher for Linux gaming PCs and handhelds**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/)
-[![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey.svg)](https://www.linux.org/)
-[![tests](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml/badge.svg)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml)
-[![lint](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/lint.yml/badge.svg)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/lint.yml)
-[![Release](https://img.shields.io/github/v/release/R-F-HansenSmith/emu-stitch)](https://github.com/R-F-HansenSmith/emu-stitch/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](https://opensource.org/licenses/MIT)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://www.linux.org/)
+[![tests](https://img.shields.io/github/actions/workflow/status/R-F-HansenSmith/emu-stitch/tests.yml?branch=main&style=for-the-badge&logo=pytest&logoColor=white&label=tests)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml)
+[![lint](https://img.shields.io/github/actions/workflow/status/R-F-HansenSmith/emu-stitch/lint.yml?branch=main&style=for-the-badge&logo=ruff&logoColor=white&label=lint)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/lint.yml)
+[![Release](https://img.shields.io/github/v/release/R-F-HansenSmith/emu-stitch?style=for-the-badge&logo=github&logoColor=white&color=blue)](https://github.com/R-F-HansenSmith/emu-stitch/releases/latest)
 
 Works on any Linux machine with Steam: Steam Deck · ROG Ally · Legion Go · desktops · CachyOS · Bazzite · ChimeraOS
 

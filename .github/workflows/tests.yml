@@ -22,3 +22,40 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: uv run --locked pytest -q
       - run: bash -n install.sh uninstall.sh
+
+  coverage:
+    # One Python version only: coverage is the same across the matrix.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # only used to update the `badges` branch on pushes to main
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - run: >-
+          uv run --locked pytest -q --cov=emu_stitch --cov-branch
+          --cov-report=term-missing --cov-report=json --cov-fail-under=85
+      - name: Publish coverage badge data
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          pct=$(python3 -c "import json; print(round(json.load(open('coverage.json'))['totals']['percent_covered']))")
+          if [ "$pct" -ge 90 ]; then color=brightgreen
+          elif [ "$pct" -ge 80 ]; then color=green
+          elif [ "$pct" -ge 70 ]; then color=yellow
+          else color=red; fi
+          # pytest's own coverage.json would clash with the one on the badges branch.
+          mv coverage.json "$RUNNER_TEMP/pytest-coverage.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin badges >/dev/null; then
+            git fetch --depth=1 origin badges
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan badges
+          fi
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$pct" "$color" > coverage.json
+          git add coverage.json
+          git diff --cached --quiet && { echo "badge unchanged ($pct%)"; exit 0; }
+          git commit -qm "coverage: $pct%"
+          git push origin HEAD:badges

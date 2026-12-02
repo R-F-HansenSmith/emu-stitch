@@ -524,3 +524,58 @@ def test_retroarch_skeleton_leaves_existing_content_untouched(
     # Merge had no conflicts, so the backup is marked safe to prune.
     backup = next(p for p in emu_dir.iterdir() if p.name.startswith("saves.bak-"))
     assert (backup / ".emu-stitch-merged").is_file()
+
+
+def test_run_switch_without_a_steam_user_uses_default_profile(tmp_path, monkeypatch):
+    monkeypatch.setattr(switcher_mod, "detect_active_steam_user", lambda: (None, None))
+    monkeypatch.setattr(switcher_mod, "configure_all_emulators", lambda *a, **k: None)
+    emu_dir = tmp_path / "Emulation"
+    emu_dir.mkdir()
+
+    profile_name, target = run_switch(str(emu_dir))
+
+    assert profile_name == "Default_User"
+    assert os.path.realpath(str(emu_dir / "saves")) == target
+
+
+def test_run_switch_replaces_a_stale_tmp_link_without_touching_profiles(
+    tmp_path, monkeypatch, fake_steam_user
+):
+    """A leftover temp symlink from a crashed switch must not block the next
+    one, and switching must leave both profiles' files alone."""
+    emu_dir = tmp_path / "Emulation"
+    emu_dir.mkdir()
+    _, first = run_switch(str(emu_dir))
+    (tmp_path / "Emulation" / "saves_by_user" / "TestUser" / "a.sav").write_text("a")
+
+    monkeypatch.setattr(
+        switcher_mod, "detect_active_steam_user", lambda: ("456", "Other")
+    )
+    os.symlink("/nowhere", str(emu_dir / f"saves.tmp-{os.getpid()}"))
+
+    name, second = run_switch(str(emu_dir))
+
+    assert name == "Other" and second != first
+    assert os.path.realpath(str(emu_dir / "saves")) == second
+    assert not os.path.lexists(str(emu_dir / f"saves.tmp-{os.getpid()}"))
+    assert open(os.path.join(first, "a.sav")).read() == "a"
+
+
+def test_setup_systemd_watcher_reports_a_failing_systemctl(tmp_path, monkeypatch):
+    import subprocess
+
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setattr(os.path, "expanduser", lambda p: p.replace("~", str(fake_home)))
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess([], 1, "", "no user bus"),
+    )
+
+    from emu_stitch.switcher import setup_systemd_watcher
+
+    ok, msg = setup_systemd_watcher("/home/deck/Emulation")
+
+    assert ok is False
+    assert "systemctl failed" in msg and "no user bus" in msg

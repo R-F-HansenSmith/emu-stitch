@@ -192,6 +192,66 @@ class TestMergeTree:
         assert os.readlink(str(dst / "link")) == "/nonexistent/target"
 
 
+class TestMergeTreeConflicts:
+    """Anything in `src` that can't be merged cleanly must count as a
+    conflict, so the backup keeps the only copy and is never auto-pruned."""
+
+    def test_symlink_over_a_regular_file_is_a_conflict_and_leaves_it_alone(
+        self, tmp_path
+    ):
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        src.mkdir()
+        dst.mkdir()
+        os.symlink("/somewhere", str(src / "save"))
+        (dst / "save").write_text("real save")
+
+        assert merge_tree(str(src), str(dst)) == 1
+        assert (dst / "save").read_text() == "real save"
+
+    def test_symlink_pointing_elsewhere_is_a_conflict(self, tmp_path):
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        src.mkdir()
+        dst.mkdir()
+        os.symlink("/one", str(src / "link"))
+        os.symlink("/two", str(dst / "link"))
+
+        assert merge_tree(str(src), str(dst)) == 1
+        assert os.readlink(str(dst / "link")) == "/two"
+
+    def test_identical_symlink_is_not_a_conflict(self, tmp_path):
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        src.mkdir()
+        dst.mkdir()
+        os.symlink("/same", str(src / "link"))
+        os.symlink("/same", str(dst / "link"))
+
+        assert merge_tree(str(src), str(dst)) == 0
+
+    def test_directory_over_a_regular_file_is_a_conflict_and_leaves_it_alone(
+        self, tmp_path
+    ):
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        (src / "slot").mkdir(parents=True)
+        (src / "slot" / "a.sav").write_text("from backup")
+        dst.mkdir()
+        (dst / "slot").write_text("a file where a folder belongs")
+
+        assert merge_tree(str(src), str(dst)) == 1
+        assert (dst / "slot").read_text() == "a file where a folder belongs"
+
+    def test_conflicts_in_nested_folders_are_summed(self, tmp_path):
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        (src / "a").mkdir(parents=True)
+        (dst / "a").mkdir(parents=True)
+        (src / "a" / "x.sav").write_text("src x")
+        (src / "a" / "y.sav").write_text("src y")
+        (dst / "a" / "x.sav").write_text("dst x")
+        (dst / "a" / "y.sav").write_text("dst y")
+
+        assert merge_tree(str(src), str(dst)) == 2
+        assert (dst / "a" / "x.sav").read_text() == "dst x"
+
+
 class TestCountMissing:
     def test_extra_destination_files_do_not_count(self, tmp_path):
         src, dst = tmp_path / "src", tmp_path / "dst"
@@ -220,6 +280,20 @@ class TestCountMissing:
         (src / MERGED_MARKER).write_text("/somewhere\n")
 
         assert count_missing(str(src), str(dst)) == 0
+
+
+class TestCountMissingSymlinks:
+    def test_symlink_missing_or_different_in_destination_counts(self, tmp_path):
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        src.mkdir()
+        dst.mkdir()
+        os.symlink("/a", str(src / "gone"))
+        os.symlink("/b", str(src / "moved"))
+        os.symlink("/c", str(src / "same"))
+        os.symlink("/other", str(dst / "moved"))
+        os.symlink("/c", str(dst / "same"))
+
+        assert count_missing(str(src), str(dst)) == 2
 
 
 class TestMigrateToBackup:
@@ -305,3 +379,46 @@ class TestMigrateToBackup:
 
         assert len(backups) == 3
         assert all(os.path.isdir(b) for b in backups)
+
+
+def test_backup_with_unreadable_marker_is_kept(tmp_path):
+    """If the marker can't be read (not text), the backup can't be verified
+    against its profile, so it must be kept rather than pruned."""
+    old = _make_backup_dir(tmp_path, "saves", "20260101-000000")
+    (old / MERGED_MARKER).write_bytes(b"\xff\xfe\x00bad")
+    _make_backup_dir(tmp_path, "saves", "20260102-000000")
+
+    prune_old_backups(str(tmp_path / "saves"), retention=1)
+
+    assert old.exists()
+
+
+def test_prune_failure_is_logged_and_does_not_raise(tmp_path, monkeypatch):
+    old = _make_backup_dir(tmp_path, "saves", "20260101-000000")
+    _make_backup_dir(tmp_path, "saves", "20260102-000000")
+
+    def boom(path):
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(backups_mod.shutil, "rmtree", boom)
+
+    prune_old_backups(str(tmp_path / "saves"), retention=1)
+
+    assert (old / "marker.txt").read_text() == "data"
+
+
+class TestMigratePlainFile:
+    def test_a_plain_file_is_renamed_never_merged_nor_marked_prunable(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(backups_mod, "get_backup_retention", lambda: 0)
+        profile = tmp_path / "profile"
+        profile.mkdir()
+        path = tmp_path / "saves"
+        path.write_text("only copy")
+
+        backup = migrate_to_backup(str(path), str(profile))
+
+        assert not path.exists()
+        assert open(backup).read() == "only copy"
+        assert list(profile.iterdir()) == []

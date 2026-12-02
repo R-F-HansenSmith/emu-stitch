@@ -579,3 +579,85 @@ def test_setup_systemd_watcher_reports_a_failing_systemctl(tmp_path, monkeypatch
 
     assert ok is False
     assert "systemctl failed" in msg and "no user bus" in msg
+
+
+class TestCorruptUserMap:
+    """A map that can't be read must never be replaced: it is the only record
+    of which Steam account owns which profile."""
+
+    TRUNCATED = '{"111": "Alice", "222": "Bo'
+
+    def _emu_with_map(self, tmp_path, content):
+        emu_dir = tmp_path / "Emulation"
+        saves_base = emu_dir / "saves_by_user"
+        saves_base.mkdir(parents=True)
+        map_file = saves_base / "user_map.json"
+        map_file.write_text(content)
+        return emu_dir, saves_base, map_file
+
+    @pytest.mark.parametrize("content", [TRUNCATED, "", "[1, 2]", "null"])
+    def test_strict_load_raises_leaves_the_file_and_saves_a_copy(
+        self, tmp_path, content
+    ):
+        map_file = tmp_path / "user_map.json"
+        map_file.write_text(content)
+
+        with pytest.raises(switcher_mod.UserMapError) as exc:
+            switcher_mod.load_user_map(str(map_file), strict=True)
+
+        assert map_file.read_text() == content
+        (copy,) = tmp_path.glob("user_map.json.corrupt-*")
+        assert copy.read_text() == content
+        assert str(copy) in str(exc.value)
+
+    def test_repeated_failures_reuse_the_same_copy(self, tmp_path):
+        map_file = tmp_path / "user_map.json"
+        map_file.write_text(self.TRUNCATED)
+
+        for _ in range(3):
+            with pytest.raises(switcher_mod.UserMapError):
+                switcher_mod.load_user_map(str(map_file), strict=True)
+
+        assert len(list(tmp_path.glob("user_map.json.corrupt-*"))) == 1
+
+    def test_a_different_corrupt_map_gets_its_own_copy(self, tmp_path):
+        map_file = tmp_path / "user_map.json"
+        for content in (self.TRUNCATED, '{"111": '):
+            map_file.write_text(content)
+            with pytest.raises(switcher_mod.UserMapError):
+                switcher_mod.load_user_map(str(map_file), strict=True)
+
+        assert len(list(tmp_path.glob("user_map.json.corrupt-*"))) == 2
+
+    def test_run_switch_refuses_to_overwrite_a_corrupt_map(
+        self, tmp_path, fake_steam_user
+    ):
+        emu_dir, saves_base, map_file = self._emu_with_map(tmp_path, self.TRUNCATED)
+
+        with pytest.raises(switcher_mod.UserMapError):
+            run_switch(str(emu_dir))
+
+        assert map_file.read_text() == self.TRUNCATED
+        assert not os.path.lexists(emu_dir / "saves")
+        assert not (saves_base / "TestUser").exists()
+
+    def test_run_switch_recovers_once_the_map_is_fixed(self, tmp_path, fake_steam_user):
+        emu_dir, saves_base, map_file = self._emu_with_map(tmp_path, self.TRUNCATED)
+        with pytest.raises(switcher_mod.UserMapError):
+            run_switch(str(emu_dir))
+
+        map_file.write_text(json.dumps({"111": "Alice", "123": "TestUser"}))
+        name, _ = run_switch(str(emu_dir))
+
+        assert name == "TestUser"
+        assert json.loads(map_file.read_text()) == {"111": "Alice", "123": "TestUser"}
+
+    def test_listing_profiles_still_works_and_makes_no_copy(self, tmp_path):
+        emu_dir, saves_base, map_file = self._emu_with_map(tmp_path, self.TRUNCATED)
+        (saves_base / "Alice").mkdir()
+
+        profiles = switcher_mod.list_profiles(str(emu_dir))
+
+        assert [p["name"] for p in profiles] == ["Alice"]
+        assert map_file.read_text() == self.TRUNCATED
+        assert not list(saves_base.glob("user_map.json.corrupt-*"))

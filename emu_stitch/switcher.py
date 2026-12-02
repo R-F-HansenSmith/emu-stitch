@@ -5,6 +5,7 @@ save symlink repointing, and profile folder isolation.
 
 from __future__ import annotations
 
+import datetime
 import fcntl
 import json
 import logging
@@ -39,12 +40,45 @@ def _atomic_write_json(path: str, data: Dict[str, str]) -> None:
     os.replace(tmp_path, path)
 
 
-def load_user_map(map_file: str) -> Dict[str, str]:
+class UserMapError(Exception):
+    """user_map.json exists but can't be used. It is left as it is."""
+
+
+def _keep_copy_of_corrupt_map(map_file: str) -> str:
+    """Save a copy of an unusable map next to it (reusing an identical copy
+    from an earlier run) and return the copy's path."""
+    with open(map_file, "rb") as f:
+        data = f.read()
+    folder, base = os.path.split(map_file)
+    for name in sorted(os.listdir(folder)):
+        copy = os.path.join(folder, name)
+        if name.startswith(f"{base}.corrupt-") and os.path.isfile(copy):
+            with open(copy, "rb") as f:
+                if f.read() == data:
+                    return copy
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    copy = f"{map_file}.corrupt-{stamp}"
+    n = 1
+    while os.path.lexists(copy):
+        copy = f"{map_file}.corrupt-{stamp}-{n}"
+        n += 1
+    with open(copy, "wb") as f:
+        f.write(data)
+    return copy
+
+
+def load_user_map(map_file: str, strict: bool = False) -> Dict[str, str]:
     """Load or initialize generic user profile map JSON.
 
     Every profile name is re-sanitized on load: the file may have been
     edited by hand or synced in from another machine, and its values are
-    used as directory names, so they must never contain path separators."""
+    used as directory names, so they must never contain path separators.
+
+    An unreadable map means every account's profile name is unknown. By
+    default that loads as empty (fine for read-only listings). With
+    `strict`, the file is left alone, a copy is saved and UserMapError is
+    raised, so a caller that goes on to write the map can't replace it with
+    one that has lost the other accounts."""
     if not os.path.exists(map_file):
         initial_map: Dict[str, str] = {}
         _atomic_write_json(map_file, initial_map)
@@ -52,14 +86,17 @@ def load_user_map(map_file: str) -> Dict[str, str]:
     try:
         with open(map_file, "r") as f:
             raw = json.load(f)
+        if not isinstance(raw, dict):
+            raise ValueError("expected a JSON object")
     except Exception as e:
-        logging.error(f"Error loading map file: {e}")
-        return {}
-    if not isinstance(raw, dict):
-        logging.error(
-            f"Ignoring malformed map file (expected a JSON object): {map_file}"
-        )
-        return {}
+        logging.error(f"Error loading map file {map_file}: {e}")
+        if not strict:
+            return {}
+        copy = _keep_copy_of_corrupt_map(map_file)
+        raise UserMapError(
+            f"{map_file} can't be read ({e}). It was left untouched and a copy "
+            f"saved as {copy}. Fix or remove it, then run again."
+        ) from e
     user_map: Dict[str, str] = {}
     for steamid3, name in raw.items():
         clean = sanitize_name(str(name), fallback=f"User_{steamid3}")
@@ -98,7 +135,7 @@ def run_switch(emu_dir: Optional[str] = None) -> Tuple[str, str]:
 def _run_switch_locked(emu_dir: str, saves_base: str) -> Tuple[str, str]:
     active_link = os.path.join(emu_dir, "saves")
     map_file = os.path.join(saves_base, "user_map.json")
-    user_map = load_user_map(map_file)
+    user_map = load_user_map(map_file, strict=True)
 
     steamid3, persona = detect_active_steam_user()
     if not steamid3:

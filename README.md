@@ -5,6 +5,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey.svg)](https://www.linux.org/)
+[![tests](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml/badge.svg)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml)
+[![lint](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/lint.yml/badge.svg)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/lint.yml)
+[![Release](https://img.shields.io/github/v/release/R-F-HansenSmith/emu-stitch)](https://github.com/R-F-HansenSmith/emu-stitch/releases/latest)
 
 Works on any Linux machine with Steam: Steam Deck · ROG Ally · Legion Go · desktops · CachyOS · Bazzite · ChimeraOS
 

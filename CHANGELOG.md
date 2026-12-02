@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1
+
+Maintenance release. There are no changes to emu-stitch's behaviour.
+
+### Project
+- The tests, `ruff` linting and formatting, and `ty` type checks now run in CI. The code was reformatted and type annotations were tightened to pass them.
+- Releases are now published as GitHub Releases automatically when a version tag is pushed, and Dependabot checks for dependency and GitHub Actions updates monthly.
+
 ## 1.2.0
 
 ### Sync

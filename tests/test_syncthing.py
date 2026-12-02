@@ -1080,3 +1080,76 @@ class TestSyncedProfilesMigration:
         assert get_synced_profiles() == ["alice", "bob"]
         set_profile_synced("bob", False)
         assert get_synced_profiles() == ["alice"]
+
+
+class TestApiFailuresDoNotHalfApply:
+    """A Syncthing API failure mid-way must be reported, never raised, and
+    must not leave a folder shared with devices it wasn't meant for."""
+
+    @pytest.fixture
+    def failing_status(self, fake_st, monkeypatch):
+        import urllib.error
+
+        real = SyncthingAPI.request
+
+        def request(self, method, path, body=None):
+            if path == "/rest/system/status":
+                raise urllib.error.URLError("connection reset")
+            return real(self, method, path, body)
+
+        monkeypatch.setattr(SyncthingAPI, "request", request)
+        return fake_st
+
+    def test_share_profile_folder_reports_the_error_and_shares_nothing(
+        self, tmp_path, failing_status
+    ):
+        set_profile_synced("bob", True)
+        failing_status.folders = [
+            {"id": "emustitch-alice", "path": "/a", "devices": [{"deviceID": "HUB"}]}
+        ]
+
+        ok, msg = share_profile_folder("bob", str(tmp_path / "bob"))
+
+        assert ok is False
+        assert "Could not reach Syncthing" in msg
+        assert not [r for r in failing_status.requests if r[0] == "PATCH"]
+
+    def test_shared_folder_ids_is_none_not_empty_on_api_error(self, failing_status):
+        assert shared_folder_ids() is None
+
+    def test_registered_profiles_is_none_not_empty_on_api_error(
+        self, fake_st, monkeypatch
+    ):
+        import urllib.error
+
+        def request(self, method, path, body=None):
+            raise urllib.error.URLError("refused")
+
+        monkeypatch.setattr(SyncthingAPI, "request", request)
+
+        assert st_mod.registered_profiles() is None
+
+    def test_unshare_without_an_api_key_changes_nothing(self, no_api_key):
+        ok, msg = unshare_profile_folder("bob")
+
+        assert ok is False
+        assert "API Key" in msg
+
+    def test_folder_status_is_unknown_on_api_error(self, monkeypatch):
+        import urllib.error
+
+        monkeypatch.setattr(st_mod, "_read_gui_config", lambda: ("key", None, False))
+        with patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("refused")
+        ):
+            status, detail = get_profile_sync_status("bob")
+
+        assert status == "UNKNOWN"
+        assert "Could not reach Syncthing" in detail
+
+
+def test_generate_stignore_reports_failure_instead_of_raising(tmp_path):
+    ok, msg = generate_stignore(str(tmp_path / "does-not-exist"))
+
+    assert ok is False
+    assert "Failed to write .stignore" in msg

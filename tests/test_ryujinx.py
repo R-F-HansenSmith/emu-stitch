@@ -104,6 +104,8 @@ class TestEncoding:
             b"NOPE" + b"\x00" * 8,
             b"IMKV\x00\x00\x00\x00\x05\x00\x00\x00IMEN",
             serialize_index([SYSTEM_ENTRY]) + b"junk",
+            serialize_index([SYSTEM_ENTRY])[:-5],  # last entry cut short
+            b"IMKV",  # header itself truncated
         ],
     )
     def test_rejects_malformed_archives(self, data):
@@ -587,3 +589,63 @@ def test_real_ryujinx_index_round_trips_byte_for_byte():
     assert len(entries) == 4
     assert serialize_index(entries) == REAL_RYUJINX_INDEX
     assert {value_save_id(v) for _, v in entries} == {0x8000000000000030, 1, 2, 4}
+
+
+class TestCorruptIndexIsNeverOverwritten:
+    """Ryujinx's index maps save folders to games. If it can't be parsed,
+    emu-stitch must leave it exactly as it is rather than guess."""
+
+    def test_load_index_is_none_for_a_corrupt_archive(self, tmp_path):
+        write_index(tmp_path, [(key(GAME_A), 1)], last_published=1)
+        (tmp_path / INDEX_SAVE / "0" / "imkvdb.arc").write_bytes(b"garbage")
+
+        assert load_index(str(tmp_path)) is None
+
+    def test_maintaining_a_profile_with_a_corrupt_index_leaves_it_untouched(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(ryu_mod, "machine_range_base", lambda d: BASE)
+        profile = tmp_path / "alice"
+        index_dir = write_profile_index(profile, [(key(GAME_A), 1)], last_published=1)
+        for slot in ("0", "1"):
+            (index_dir / slot / "imkvdb.arc").write_bytes(b"corrupt")
+
+        maintain_profile_index("/any/Ryujinx", str(profile), str(tmp_path / "b"))
+
+        for slot in ("0", "1"):
+            assert (index_dir / slot / "imkvdb.arc").read_bytes() == b"corrupt"
+
+    def test_reindex_plan_is_none_when_the_index_cannot_be_read(self, tmp_path):
+        ryu = tmp_path / "Ryujinx"
+        write_index(ryu, [], last_published=1)
+        (ryu / INDEX_SAVE / "0" / "imkvdb.arc").write_bytes(b"corrupt")
+        profile = tmp_path / "alice"
+        write_save(profile, 1, key(GAME_A))
+
+        assert plan_reindex(str(profile), str(ryu)) is None
+
+
+class TestScanProfileSaves:
+    def test_only_real_user_save_folders_are_listed(self, tmp_path):
+        profile = tmp_path / "alice"
+        write_save(profile, 5, key(GAME_A))
+        saves = profile / "ryujinx" / "saves"
+        (saves / "notasave").mkdir()  # wrong name length
+        (saves / "zzzzzzzzzzzzzzzz").mkdir()  # 16 chars but not hex
+        (saves / f"{0:016x}").mkdir()  # save ID 0 is never a user save
+        (saves / f"{0x8000000000000030:016x}").mkdir()  # system save
+        (saves / f"{9:016x}").write_text("a file, not a folder")
+
+        from emu_stitch.ryujinx import scan_profile_saves
+
+        assert [f.name for f in scan_profile_saves(str(profile))] == [f"{5:016x}"]
+
+    def test_folder_without_readable_extradata_has_no_key(self, tmp_path):
+        profile = tmp_path / "alice"
+        folder = write_save(profile, 5, key(GAME_A))
+        (folder / "ExtraData0").write_bytes(b"short")
+
+        from emu_stitch.ryujinx import scan_profile_saves
+
+        (found,) = scan_profile_saves(str(profile))
+        assert found.key is None

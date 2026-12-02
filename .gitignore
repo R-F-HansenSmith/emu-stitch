@@ -11,3 +11,5 @@ docs/superpowers/
 .venv/
 .claude/settings.local.json
 .pytest_cache/
+.coverage
+coverage.json

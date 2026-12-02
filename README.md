@@ -7,6 +7,7 @@
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://www.linux.org/)
 [![tests](https://img.shields.io/github/actions/workflow/status/R-F-HansenSmith/emu-stitch/tests.yml?branch=main&style=for-the-badge&logo=pytest&logoColor=white&label=tests)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml)
 [![lint](https://img.shields.io/github/actions/workflow/status/R-F-HansenSmith/emu-stitch/lint.yml?branch=main&style=for-the-badge&logo=ruff&logoColor=white&label=lint)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/lint.yml)
+[![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FR-F-HansenSmith%2Femu-stitch%2Fbadges%2Fcoverage.json&style=for-the-badge)](https://github.com/R-F-HansenSmith/emu-stitch/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/R-F-HansenSmith/emu-stitch?style=for-the-badge&logo=github&logoColor=white&color=blue)](https://github.com/R-F-HansenSmith/emu-stitch/releases/latest)
 
 Works on any Linux machine with Steam: Steam Deck · ROG Ally · Legion Go · desktops · CachyOS · Bazzite · ChimeraOS

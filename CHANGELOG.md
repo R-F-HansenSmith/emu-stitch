@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2
+
+### Data safety
+- A corrupt, empty or truncated `user_map.json` is no longer overwritten. Before, `switch` treated it as empty and rewrote it with only the current user, losing the other Steam accounts' profile mappings. Now `switch` stops before changing anything, leaves the file as it was, saves a copy beside it as `user_map.json.corrupt-<timestamp>`, and exits with an error naming both. Fix or remove the file and the next `switch` works as before. Read-only commands such as `audit` still treat an unreadable map as empty and write nothing.
+
+### Project
+- Test coverage is now measured in CI (Python 3.13) with a coverage badge in the README, and there are new tests for backups, switching, Syncthing sharing and the Ryujinx index.
+
 ## 1.2.1
 
 Maintenance release. There are no changes to emu-stitch's behaviour.
